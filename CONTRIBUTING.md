@@ -7,7 +7,9 @@ of the Fortran code, the tests and the documentation.
 
 - `main` holds the reviewed code; every change goes through a pull request.
 - Each phase of the [roadmap](ROADMAP.md) is developed in its own branch,
-  named `phase-<n>/<topic>`, and has a GitHub milestone.
+  named `phase-<n>/<topic>`, and has a GitHub milestone. Changes outside the
+  phases use branches named `<kind>/<topic>`, such as `docs/front-page` or
+  `fix/<bug>`.
 - Each commit makes one logical change and has a message with a short summary
   line in the imperative mood ("Add the HLL flux"), a blank line, and a body
   that explains what changed and why.

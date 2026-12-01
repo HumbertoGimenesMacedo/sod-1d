@@ -1,12 +1,24 @@
-# sod1d
+<div align="center">
 
-[![CI](https://github.com/HumbertoGimenesMacedo/sod-1d/actions/workflows/ci.yml/badge.svg)](https://github.com/HumbertoGimenesMacedo/sod-1d/actions/workflows/ci.yml)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/banner_dark.png">
+  <img alt="Sod-1D: shock tubes and Riemann problems for the one-dimensional Euler equations" src="docs/figures/banner_light.png" width="100%">
+</picture>
+
+[![CI](https://github.com/HumbertoGimenesMacedo/sod-1d/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/HumbertoGimenesMacedo/sod-1d/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Fortran 2018](https://img.shields.io/badge/Fortran-2018-734f96?logo=fortran&logoColor=white)](https://fortran-lang.org)
+[![Build: fpm](https://img.shields.io/badge/build-fpm-6e40c9)](https://fpm.fortran-lang.org)
+[![Status: in development](https://img.shields.io/badge/status-in%20development-orange)](ROADMAP.md)
 
-A finite-volume solver for the one-dimensional Euler equations of gas dynamics,
-written in modern Fortran: shock tubes and Riemann problems, approximate
-Riemann solvers and flux splittings, explicit and implicit time integration,
-and verification against exact solutions.
+</div>
+
+**Sod-1D** is a finite-volume solver for the one-dimensional Euler equations of
+gas dynamics, written in modern Fortran and under active development. It is
+being built to solve shock-tube and Riemann problems with approximate Riemann
+solvers and flux-vector splittings, MUSCL reconstruction, and explicit and
+implicit time integration, with every scheme verified against exact solutions
+and with discrete operators prepared for a future discrete adjoint.
 
 <p align="center">
   <picture>
@@ -15,51 +27,150 @@ and verification against exact solutions.
   </picture>
 </p>
 
-<p align="center"><em>Sod's shock tube, exact solution. Top: density in the x–t plane, with the
+<p align="center"><em>Exact solution of Sod's problem. Top: density in the x–t plane, with the
 rarefaction fan, the contact discontinuity and the shock. Bottom: density, velocity and pressure
-(dashed: initial state). The solution computed by sod1d will be shown here against the exact one
-as the solver is built.</em></p>
+(dashed: initial state). The solution computed by Sod-1D will be shown against it as the solver
+is built.</em></p>
 
-## Status
+## Contents
 
-sod1d is a rewrite of a MATLAB code written in 2023 for the course CC-299,
-which is kept unchanged in [`legacy/matlab`](legacy/matlab). The development
-follows the [roadmap](ROADMAP.md), one phase per pull request.
+- [The Sod shock-tube problem](#the-sod-shock-tube-problem)
+- [Features](#features)
+- [Getting started](#getting-started)
+- [Running a case](#running-a-case)
+- [Verification](#verification)
+- [Repository layout](#repository-layout)
+- [References](#references)
+- [Citing Sod-1D](#citing-sod-1d)
+- [Contributing](#contributing)
+- [License](#license)
+- [Author](#author)
 
-## Planned features
+## The Sod shock-tube problem
 
-- Euler equations of an ideal gas in finite-volume form, on uniform or
-  non-uniform meshes, with Dirichlet, transmissive, reflective and periodic
-  boundaries.
-- Numerical fluxes: Rusanov, HLL, HLLC, Roe with Harten's entropy fix,
-  Steger–Warming, van Leer and AUSM+.
-- MUSCL reconstruction in conservative, primitive or characteristic variables,
-  with the van Albada, minmod, MC, superbee and van Leer limiters.
-- Time integration: forward Euler, SSP Runge–Kutta methods of orders 2 and 3,
-  and an implicit θ-method solved by Newton's method.
-- The classic schemes of the original code: Harten, Lax–Wendroff, MacCormack
-  and Beam–Warming.
-- An exact Riemann solver, Toro's test problems, the Woodward–Colella blast
-  wave and the Shu–Osher problem.
-- Verification by convergence studies, conservation and regression tests.
-- Figures and LaTeX tables for papers and reports.
-- A design prepared for discrete adjoint computations: smooth versions of the
-  non-differentiable operations, prescribed time steps and analytic Jacobians.
+A tube filled with an ideal gas is divided by a diaphragm into two regions at
+rest, with different densities and pressures. When the diaphragm is removed at
+$t = 0$, the flow is governed by the one-dimensional Euler equations
 
-## Building and testing
+$$
+\frac{\partial 𝐪(x,t)}{\partial t} + \frac{\partial 𝐅(𝐪(x,t))}{\partial x} = 𝟎_{ℝ^3},
+$$
 
-Requirements: a Fortran 2018 compiler (tested with gfortran 13 and 14) and the
-[Fortran Package Manager](https://fpm.fortran-lang.org) (fpm) 0.12 or later.
+where, for a state $𝐪 = [\rho,\ \rho u,\ E]^T$ (density, momentum and
+total energy per unit volume),
+
+$$
+𝐅(𝐪) = \left[\rho u,\ \rho u^2 + p,\ u\,(E + p)\right]^T,
+\qquad
+p = (\gamma - 1)\left(E - \tfrac{1}{2}\rho u^2\right).
+$$
+
+Sod's problem [1] takes $\gamma = 1.4$ and the initial states
+
+$$
+\left[\rho(x,0),\ u(x,0),\ p(x,0)\right] =
+\begin{cases}
+[1,\ 0,\ 1], & x < 0.5,\\
+[0.125,\ 0,\ 0.1], & x > 0.5.
+\end{cases}
+$$
+
+The solution has three waves: a rarefaction moving to the left, a contact
+discontinuity and a shock moving to the right. Between them lie two constant
+states with pressure $p^\ast \approx 0.30313$ and velocity
+$u^\ast \approx 0.92745$ [3, Table 4.3]. It is the standard first test of a
+solver for compressible flow: it shows whether a scheme captures the shock and
+the contact without oscillations and reproduces the rarefaction.
+
+## Features
+
+The solver is built in phases, one pull request each, following the
+[roadmap](ROADMAP.md).
+
+| Component | Contents | Status |
+|---|---|---|
+| Physical core | ideal-gas equation of state, Euler flux, Jacobian, eigenvectors, smooth operations | in progress (phase 1) |
+| Input | namelist input files, validation, command-line overrides | planned (phase 2) |
+| Exact solution | exact Riemann solver [3, ch. 4], cell averages | Python version available; Fortran planned (phase 3) |
+| First-order solver | mesh, boundary conditions, Rusanov flux, forward Euler, output | planned (phase 4, v0.1.0) |
+| Post-processing | figures for papers and reports, LaTeX tables | planned (phase 5) |
+| Numerical fluxes | HLL [10], HLLC [11], Roe [8] with Harten's entropy fix, Steger–Warming [12], van Leer [13], AUSM+ [14] | planned (phase 6) |
+| Second order | MUSCL [15], van Albada [16] and classic limiters, SSP Runge–Kutta [17] | planned (phase 7, v0.2.0) |
+| Implicit integration | θ-method solved by Newton's method, block-banded LU | planned (phase 8, v0.3.0) |
+| Classic schemes | Harten [9], Lax–Wendroff, MacCormack, Beam–Warming | planned (phase 9, v0.4.0) |
+| Verification and documentation | test campaign, theory notes, API documentation | planned (phase 10, v1.0.0) |
+
+## Getting started
+
+Requirements:
+
+- a Fortran 2018 compiler (tested with gfortran 13 and 14);
+- the [Fortran Package Manager](https://fpm.fortran-lang.org) (fpm) 0.12 or later;
+- for the scripts: Python 3.11 or later with numpy and matplotlib, and LaTeX
+  for the text of the figures.
 
 ```sh
-pip install fpm        # or any other installation method of fpm
+git clone https://github.com/HumbertoGimenesMacedo/sod-1d.git
+cd sod-1d
+pip install fpm        # or another installation method of fpm
 fpm build
 fpm test
 fpm run -- --version
 ```
 
-The CI also compiles with the standard-conformance flags
-`--flag "-std=f2018"` (gfortran 13) and `--flag "-std=f2023"` (gfortran 14).
+## Running a case
+
+**Today.** The numerical solver is being written; the first release (v0.1.0)
+computes the first numerical solutions. The exact solution of any Riemann
+problem can already be computed with the Python script:
+
+```sh
+python scripts/exact_riemann.py --left 1 0 1 --right 0.125 0 0.1 --time 0.2 --output sod_exact.csv
+```
+
+```text
+star region: p* = 0.30313, u* = 0.927453, rho*_L = 0.426319, rho*_R = 0.265574
+left rarefaction, head speed -1.18322, tail speed -0.0702728
+contact discontinuity, speed 0.927453
+right shock, speed 1.75216
+wrote 400 cells to sod_exact.csv
+```
+
+The options set the left and right states (density, velocity, pressure), the
+time, the ratio of specific heats, the position of the discontinuity, the
+interval and the number of cells (`--help` lists them). The figures of this
+page are reproduced by `python scripts/readme_figure.py` and
+`python scripts/banner.py`.
+
+**From v0.1.0.** A simulation is described by an input file and run with
+`sod1d run`. The interface below is the one planned in the roadmap; details may
+change while phases 2 to 5 are developed.
+
+```fortran
+! cases/sod.nml
+&physics           gamma = 1.4 /
+&mesh              x_min = 0.0, x_max = 1.0, n_cells = 400 /
+&initial_condition problem = "riemann", x0 = 0.5,
+                   left = 1.0, 0.0, 1.0, right = 0.125, 0.0, 0.1 /
+&boundary          left = "transmissive", right = "transmissive" /
+&scheme            flux = "hllc", reconstruction = "muscl", limiter = "van_albada" /
+&time              integrator = "ssp_rk3", cfl = 0.8, t_final = 0.2 /
+&output            folder = "results/sod" /
+```
+
+```sh
+fpm run -- run cases/sod.nml
+```
+
+## Verification
+
+Every scheme is tested against exact or reference solutions on the classic
+problems of the literature: Sod's problem [1], Lax's problem [2], the tests of
+Toro [3, chs. 4 and 6] and of Liska and Wendroff [5], an isolated stationary
+contact, the Woodward–Colella blast wave [6], the Shu–Osher problem [7], a smooth
+density wave for the order of accuracy, and the pressure ratios 5 to 100 of the
+original course project. The criteria (norms, expected convergence rates,
+conservation) are listed in the [roadmap](ROADMAP.md#verification-criteria).
 
 ## Repository layout
 
@@ -67,21 +178,103 @@ The CI also compiles with the standard-conformance flags
 app/       command-line program
 src/       modules of the solver
 test/      test suites (test-drive)
-scripts/   scripts of the documentation, such as the figure above
-docs/      documentation and figures
-legacy/    the original MATLAB code
+scripts/   exact Riemann solver in Python and the scripts of the figures
+docs/      documentation, figures and the bibliography (references.bib)
+legacy/    the original MATLAB code (CC-299, 2023)
 ```
+
+## References
+
+The shock-tube problem and its exact solution:
+
+1. G. A. Sod, A survey of several finite difference methods for systems of nonlinear hyperbolic conservation laws, *J. Comput. Phys.* 27(1), 1–31, 1978. [doi:10.1016/0021-9991(78)90023-2](https://doi.org/10.1016/0021-9991(78)90023-2)
+2. P. D. Lax, Weak solutions of nonlinear hyperbolic equations and their numerical computation, *Commun. Pure Appl. Math.* 7(1), 159–193, 1954. [doi:10.1002/cpa.3160070112](https://doi.org/10.1002/cpa.3160070112)
+3. E. F. Toro, *Riemann Solvers and Numerical Methods for Fluid Dynamics: A Practical Introduction*, 3rd ed., Springer, 2009. [doi:10.1007/b79761](https://doi.org/10.1007/b79761)
+4. R. J. LeVeque, *Finite Volume Methods for Hyperbolic Problems*, Cambridge University Press, 2002. [doi:10.1017/CBO9780511791253](https://doi.org/10.1017/CBO9780511791253)
+
+Test problems:
+
+5. R. Liska and B. Wendroff, Comparison of several difference schemes on 1D and 2D test problems for the Euler equations, *SIAM J. Sci. Comput.* 25(3), 995–1017, 2003. [doi:10.1137/S1064827502402120](https://doi.org/10.1137/S1064827502402120)
+6. P. Woodward and P. Colella, The numerical simulation of two-dimensional fluid flow with strong shocks, *J. Comput. Phys.* 54(1), 115–173, 1984. [doi:10.1016/0021-9991(84)90142-6](https://doi.org/10.1016/0021-9991(84)90142-6)
+7. C.-W. Shu and S. Osher, Efficient implementation of essentially non-oscillatory shock-capturing schemes, II, *J. Comput. Phys.* 83(1), 32–78, 1989. [doi:10.1016/0021-9991(89)90222-2](https://doi.org/10.1016/0021-9991(89)90222-2)
+
+Numerical methods:
+
+8. P. L. Roe, Approximate Riemann solvers, parameter vectors, and difference schemes, *J. Comput. Phys.* 43(2), 357–372, 1981. [doi:10.1016/0021-9991(81)90128-5](https://doi.org/10.1016/0021-9991(81)90128-5)
+9. A. Harten, High resolution schemes for hyperbolic conservation laws, *J. Comput. Phys.* 49(3), 357–393, 1983. [doi:10.1016/0021-9991(83)90136-5](https://doi.org/10.1016/0021-9991(83)90136-5)
+10. A. Harten, P. D. Lax and B. van Leer, On upstream differencing and Godunov-type schemes for hyperbolic conservation laws, *SIAM Rev.* 25(1), 35–61, 1983. [doi:10.1137/1025002](https://doi.org/10.1137/1025002)
+11. E. F. Toro, M. Spruce and W. Speares, Restoration of the contact surface in the HLL-Riemann solver, *Shock Waves* 4(1), 25–34, 1994. [doi:10.1007/BF01414629](https://doi.org/10.1007/BF01414629)
+12. J. L. Steger and R. F. Warming, Flux vector splitting of the inviscid gasdynamic equations with application to finite-difference methods, *J. Comput. Phys.* 40(2), 263–293, 1981. [doi:10.1016/0021-9991(81)90210-2](https://doi.org/10.1016/0021-9991(81)90210-2)
+13. B. van Leer, Flux-vector splitting for the Euler equations, *Lecture Notes in Physics* 170, 507–512, Springer, 1982. [doi:10.1007/3-540-11948-5_66](https://doi.org/10.1007/3-540-11948-5_66)
+14. M.-S. Liou, A sequel to AUSM: AUSM+, *J. Comput. Phys.* 129(2), 364–382, 1996. [doi:10.1006/jcph.1996.0256](https://doi.org/10.1006/jcph.1996.0256)
+15. B. van Leer, Towards the ultimate conservative difference scheme. V. A second-order sequel to Godunov's method, *J. Comput. Phys.* 32(1), 101–136, 1979. [doi:10.1016/0021-9991(79)90145-1](https://doi.org/10.1016/0021-9991(79)90145-1)
+16. G. D. van Albada, B. van Leer and W. W. Roberts Jr., A comparative study of computational methods in cosmic gas dynamics, *Astron. Astrophys.* 108, 76–84, 1982.
+17. S. Gottlieb, C.-W. Shu and E. Tadmor, Strong stability-preserving high-order time discretization methods, *SIAM Rev.* 43(1), 89–112, 2001. [doi:10.1137/S003614450036757X](https://doi.org/10.1137/S003614450036757X)
+
+[`docs/references.bib`](docs/references.bib) holds these and the other works
+cited in the roadmap, in BibTeX format.
+
+## Citing Sod-1D
+
+If you use Sod-1D in your work, please cite it, together with the original
+works of the methods you use. The "Cite this repository" button of GitHub,
+generated from [CITATION.cff](CITATION.cff), gives the citation in APA and
+BibTeX. In LaTeX, add one of the entries below to your `.bib` file and cite it
+with `\cite{Macedo_Sod1D}`.
+
+With biblatex:
+
+```bibtex
+@software{Macedo_Sod1D,
+  author  = {Macedo, Humberto Gimenes},
+  title   = {{Sod-1D}: a finite-volume solver for the one-dimensional {E}uler equations},
+  url     = {https://github.com/HumbertoGimenesMacedo/sod-1d},
+  license = {MIT},
+  year    = {2026}
+}
+```
+
+With BibTeX:
+
+```bibtex
+@misc{Macedo_Sod1D,
+  author       = {Macedo, Humberto Gimenes},
+  title        = {{Sod-1D}: a finite-volume solver for the one-dimensional {E}uler equations},
+  howpublished = {\url{https://github.com/HumbertoGimenesMacedo/sod-1d}},
+  year         = {2026}
+}
+```
+
+From release v1.0.0 the citation will also carry a DOI from Zenodo.
 
 ## Contributing
 
-Coding conventions, workflow and testing are described in
-[CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Citing
-
-If you use sod1d, please cite it with the metadata in
-[CITATION.cff](CITATION.cff) (GitHub shows a "Cite this repository" button).
+The workflow, the coding conventions of the Fortran code, the tests and the
+documentation comments are described in [CONTRIBUTING.md](CONTRIBUTING.md).
+Questions, bug reports and suggestions are welcome as
+[issues](https://github.com/HumbertoGimenesMacedo/sod-1d/issues).
 
 ## License
 
-[MIT](LICENSE).
+Sod-1D is free software, distributed under the [MIT License](LICENSE).
+
+Copyright © 2023–2026 Humberto Gimenes Macedo.
+
+In short, the license allows anyone to use, copy, modify, merge, publish,
+distribute, sublicense and sell copies of the software, on the condition that
+the copyright notice and the permission notice are kept in all copies or
+substantial portions of it. The software is provided "as is", without warranty
+of any kind. This summary is only a guide: the text of [LICENSE](LICENSE) is
+the one that applies.
+
+- The original MATLAB code in [`legacy/matlab`](legacy/matlab) is covered by
+  the same license.
+- The test suite uses [test-drive](https://github.com/fortran-lang/test-drive)
+  (Sebastian Ehlert), licensed under Apache-2.0 or MIT, which fpm downloads
+  when the tests are built; it is not distributed with this repository.
+
+## Author
+
+**Humberto Gimenes Macedo**, Institute of Mathematics, Statistics and
+Scientific Computing (IMECC), University of Campinas (UNICAMP), Brazil.
+ORCID: [0000-0002-0858-6283](https://orcid.org/0000-0002-0858-6283).

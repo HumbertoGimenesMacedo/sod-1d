@@ -6,14 +6,14 @@ lists what was done, why, and which tests cover it. Each phase has a GitHub
 milestone with the same name.
 
 Notation: $N$ cells, $n_g$ ghost cells on each side, cell averages
-$\mathbf q_j(t) \in \mathbb R^3$, $\mathbf Q(t) = [\mathbf q_1(t), \dots, \mathbf q_N(t)] \in \mathbb R^{3 \times N}$,
-primitive variables $\mathbf w = [\rho, u, p]^T$, and the semi-discrete system
+$𝐪_j(t) \in ℝ^3$, $𝐐(t) = [𝐪_1(t), \dots, 𝐪_N(t)] \in ℝ^{3 \times N}$,
+primitive variables $𝐰 = [\rho, u, p]^T$, and the semi-discrete system
 
 $$
-\frac{\mathrm d \mathbf Q(t)}{\mathrm d t} = \mathcal L_{\boldsymbol\mu}(\mathbf Q(t)),
+\frac{\mathrm d 𝐐(t)}{\mathrm d t} = \mathcal L_{𝛍}(𝐐(t)),
 $$
 
-where $\boldsymbol\mu$ collects the parameters (ratio of specific heats,
+where $𝛍$ collects the parameters (ratio of specific heats,
 initial states, scheme parameters).
 
 ## Status
@@ -76,15 +76,15 @@ Acceptance: `fpm build` and `fpm test` pass in the CI.
   smooth minimum, and their derivatives.
 - `eos_ideal_gas`: conversion $\mathcal P$ from conservative to primitive
   variables, its inverse, speed of sound $a(\rho, p)$.
-- `euler_physics`: flux $\mathbf F(\mathbf q)$, Jacobian
-  $\partial \mathbf F / \partial \mathbf q$, eigenvalues and left and right
+- `euler_physics`: flux $𝐅(𝐪)$, Jacobian
+  $\partial 𝐅 / \partial 𝐪$, eigenvalues and left and right
   eigenvectors.
 
-Tests: $\mathcal P(\mathcal P^{-1}(\mathbf w)) = \mathbf w$; Jacobian against
-finite differences; $\mathbf A(\mathbf q) \mathbf R(\mathbf q) = \mathbf R(\mathbf q) \boldsymbol\Lambda(\mathbf q)$
-and $\mathbf L(\mathbf q) \mathbf R(\mathbf q) = \mathbf I$ with
-$\mathbf A(\mathbf q) = \partial \mathbf F / \partial \mathbf q$; homogeneity
-$\mathbf F(\mathbf q) = \mathbf A(\mathbf q) \mathbf q$; smooth operations
+Tests: $\mathcal P(\mathcal P^{-1}(𝐰)) = 𝐰$; Jacobian against
+finite differences; $𝐀(𝐪) 𝐑(𝐪) = 𝐑(𝐪) 𝚲(𝐪)$
+and $𝐋(𝐪) 𝐑(𝐪) = 𝐈$ with
+$𝐀(𝐪) = \partial 𝐅 / \partial 𝐪$; homogeneity
+$𝐅(𝐪) = 𝐀(𝐪) 𝐪$; smooth operations
 converge to the exact ones as $\varepsilon \to 0$.
 
 ### Phase 2: input
@@ -152,12 +152,12 @@ Tests: pytest.
 - HLL in branch-free form, HLLC, Roe with Harten's entropy fix, Steger-Warming,
   van Leer, AUSM+; each flux is flagged as differentiable or not.
 - Smoothing parameter $\varepsilon$ defined per wave field.
-- Jacobians $\partial \hat{\mathbf F} / \partial \mathbf q_L$ and
-  $\partial \hat{\mathbf F} / \partial \mathbf q_R$: analytic for Rusanov, HLL,
+- Jacobians $\partial \hat{𝐅} / \partial 𝐪_L$ and
+  $\partial \hat{𝐅} / \partial 𝐪_R$: analytic for Rusanov, HLL,
   Steger-Warming and van Leer; for Roe, HLLC and AUSM+ the choice between hand
   derivation and automatic differentiation is made in this phase.
 
-Tests: consistency $\hat{\mathbf F}(\mathbf q, \mathbf q) = \mathbf F(\mathbf q)$;
+Tests: consistency $\hat{𝐅}(𝐪, 𝐪) = 𝐅(𝐪)$;
 upwinding in supersonic flow with $\varepsilon = 0$; Jacobians against finite
 differences; isolated stationary contact (exact for Roe and HLLC with
 $\varepsilon = 0$; the diffusion introduced by $\varepsilon > 0$ is measured);
@@ -181,11 +181,11 @@ in this scheme).
 ### Phase 8: implicit time integration
 
 - $\theta$-method solved by Newton's method:
-  $\mathbf R(\mathbf Q^{n+1}, \mathbf Q^n) = \mathbf Q^{n+1} - \mathbf Q^n - \Delta t^n [\theta \mathcal L_{\boldsymbol\mu}(\mathbf Q^{n+1}) + (1 - \theta) \mathcal L_{\boldsymbol\mu}(\mathbf Q^n)] = \mathbf 0_{\mathbb R^{3 \times N}}$.
-  Its adjoint needs only $\partial \mathbf R / \partial \mathbf Q^{n+1}$ and
-  $\partial \mathbf R / \partial \mathbf Q^n$. The linearized version (one Newton
+  $𝐑(𝐐^{n+1}, 𝐐^n) = 𝐐^{n+1} - 𝐐^n - \Delta t^n [\theta \mathcal L_{𝛍}(𝐐^{n+1}) + (1 - \theta) \mathcal L_{𝛍}(𝐐^n)] = 𝟎_{ℝ^{3 \times N}}$.
+  Its adjoint needs only $\partial 𝐑 / \partial 𝐐^{n+1}$ and
+  $\partial 𝐑 / \partial 𝐐^n$. The linearized version (one Newton
   iteration per step) is a cheap option outside the differentiable mode,
-  because its adjoint would need second derivatives of $\mathcal L_{\boldsymbol\mu}$.
+  because its adjoint would need second derivatives of $\mathcal L_{𝛍}$.
 - Jacobian of the residual assembled from the flux and reconstruction
   Jacobians, or by finite differences with coloring (5 colors for MUSCL, since
   the residual of cell $i$ depends only on cells $i-2, \dots, i+2$).
@@ -234,7 +234,7 @@ the earlier phases prepare for it.
 |---|---|
 | `smooth_ops` with $\varepsilon$ per wave field | 1 |
 | differentiable mode validated at input | 2 |
-| $\mathcal L_{\boldsymbol\mu}$ as a pure function; prescribed $\Delta t^n$; volume-fraction initial data; checkpoints | 4 |
+| $\mathcal L_{𝛍}$ as a pure function; prescribed $\Delta t^n$; volume-fraction initial data; checkpoints | 4 |
 | differentiability flags and Jacobians of the fluxes | 6 |
 | stop on loss of positivity | 7 |
 | Newton-solved $\theta$-method | 8 |
@@ -243,7 +243,7 @@ the earlier phases prepare for it.
 ## Verification criteria
 
 - Comparisons with the exact solution use its cell averages, and the norms are
-  weighted by the cell widths, $\|\mathbf e\|_1 = \sum_{j=1}^{N} \Delta x_j |e_j|$.
+  weighted by the cell widths, $\|𝐞\|_1 = \sum_{j=1}^{N} \Delta x_j |e_j|$.
 - On Riemann problems the expected $L^1$ rates are about 1 for $p$ and $u$
   (the shock limits them to first order) and about $n/(n+1)$ for $\rho$ for a
   scheme of formal order $n$ (limited by the contact discontinuity). These are

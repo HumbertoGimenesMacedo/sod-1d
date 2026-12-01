@@ -1,13 +1,14 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it using the metadata below."
 type: software
-title: "sod1d: a finite-volume solver for the one-dimensional Euler equations"
+title: "Sod-1D: a finite-volume solver for the one-dimensional Euler equations"
 abstract: >-
-  sod1d solves shock-tube and Riemann problems for the one-dimensional Euler
-  equations of an ideal gas with finite-volume methods: approximate Riemann
-  solvers and flux-vector splittings, MUSCL reconstruction, explicit and
-  implicit time integration, an exact Riemann solver for verification, and a
-  design prepared for discrete adjoint computations.
+  Sod-1D is a finite-volume solver for shock-tube and Riemann problems of the
+  one-dimensional Euler equations of an ideal gas, written in modern Fortran:
+  approximate Riemann solvers and flux-vector splittings, MUSCL
+  reconstruction, explicit and implicit time integration, an exact Riemann
+  solver for verification, and a design prepared for discrete adjoint
+  computations.
 authors:
   - given-names: "Humberto Gimenes"
     family-names: "Macedo"

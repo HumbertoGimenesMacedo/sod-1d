@@ -9,9 +9,18 @@ self-similar variable (x - x0) / t.
 This Python version is used by the documentation scripts. The solver of the
 package itself is written in Fortran (see ROADMAP.md, phase 3); both are checked
 against the star-region values of Toro's Table 4.3.
+
+Command line: solves a Riemann problem and writes the solution at the centers of
+a uniform mesh to a CSV file, for example Sod's problem at t = 0.2:
+
+    python scripts/exact_riemann.py --left 1 0 1 --right 0.125 0 0.1 --time 0.2
+
+Run with --help for every option.
 """
 
+import argparse
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 
@@ -198,3 +207,83 @@ def solution(
             np.where(is_left, left.p, right.p),
         )
     return sample((np.asarray(x, dtype=float) - x0) / t, left, right, gamma)
+
+
+def describe(waves: WaveStructure) -> str:
+    """Text summary of the star region and of the waves."""
+
+    def wave(name: str, is_shock: bool, head: float, tail: float) -> str:
+        if is_shock:
+            return f"{name} shock, speed {head:.6g}"
+        return f"{name} rarefaction, head speed {head:.6g}, tail speed {tail:.6g}"
+
+    return "\n".join(
+        [
+            f"star region: p* = {waves.p_star:.6g}, u* = {waves.u_star:.6g}, "
+            f"rho*_L = {waves.rho_star_left:.6g}, rho*_R = {waves.rho_star_right:.6g}",
+            wave("left", waves.left_is_shock, waves.left_head, waves.left_tail),
+            f"contact discontinuity, speed {waves.u_star:.6g}",
+            wave("right", waves.right_is_shock, waves.right_head, waves.right_tail),
+        ]
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Exact solution of a Riemann problem for the 1D Euler equations (ideal gas)."
+    )
+    state = {"nargs": 3, "type": float, "metavar": ("RHO", "U", "P")}
+    parser.add_argument(
+        "--left", required=True, help="left state: density, velocity, pressure", **state
+    )
+    parser.add_argument(
+        "--right", required=True, help="right state: density, velocity, pressure", **state
+    )
+    parser.add_argument("--time", type=float, required=True, help="time of the solution, t > 0")
+    parser.add_argument(
+        "--gamma", type=float, default=1.4, help="ratio of specific heats (default 1.4)"
+    )
+    parser.add_argument(
+        "--x0", type=float, default=0.5, help="position of the discontinuity (default 0.5)"
+    )
+    parser.add_argument(
+        "--domain",
+        type=float,
+        nargs=2,
+        default=(0.0, 1.0),
+        metavar=("A", "B"),
+        help="interval [A, B] (default 0 1)",
+    )
+    parser.add_argument(
+        "--cells", type=int, default=400, help="number of cells of the mesh (default 400)"
+    )
+    parser.add_argument(
+        "--output", type=Path, default=Path("exact.csv"), help="CSV file (default exact.csv)"
+    )
+    args = parser.parse_args()
+    if args.time <= 0.0:
+        parser.error("--time must be positive")
+
+    left, right = State(*args.left), State(*args.right)
+    try:
+        waves = wave_structure(left, right, args.gamma)
+    except ValueError as error:
+        parser.exit(1, f"exact_riemann.py: {error}\n")
+    print(describe(waves))
+
+    a, b = args.domain
+    x = a + (np.arange(args.cells) + 0.5) * (b - a) / args.cells
+    rho, u, p = solution(x, args.time, args.x0, left, right, args.gamma)
+    np.savetxt(
+        args.output,
+        np.column_stack([x, rho, u, p]),
+        delimiter=",",
+        fmt="%.16e",
+        header="x,rho,u,p",
+        comments="",
+    )
+    print(f"wrote {args.cells} cells to {args.output}")
+
+
+if __name__ == "__main__":
+    main()

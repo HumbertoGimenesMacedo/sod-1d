@@ -20,6 +20,12 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   (MIT) and CITATION.cff.
 - Figure and animation of the exact solution of Sod's problem for the README,
   produced by `scripts/readme_figure.py` with an exact Riemann solver in Python.
+- Command line of the Python exact solver (`scripts/exact_riemann.py`), which
+  solves any Riemann problem and writes the solution to a CSV file.
+- README front page: banner (`scripts/banner.py`), the Sod problem, features
+  and their status, how to run a case, verification, references with DOIs,
+  how to cite (BibTeX), license and author; social preview image.
+- `docs/references.bib` with the references of the project.
 
 ### Changed
 
