@@ -1,0 +1,25 @@
+name = "sod1d"
+version = "0.0.0"
+license = "MIT"
+author = "Humberto Gimenes Macedo"
+copyright = "Copyright (c) 2023-2026 Humberto Gimenes Macedo"
+description = "Finite-volume solver for the one-dimensional Euler equations: shock tubes and Riemann problems"
+homepage = "https://github.com/HumbertoGimenesMacedo/sod-1d"
+keywords = ["euler-equations", "riemann-problem", "shock-tube", "finite-volume", "cfd"]
+
+[build]
+auto-executables = true
+auto-tests = true
+auto-examples = false
+
+[fortran]
+implicit-typing = false
+implicit-external = false
+source-form = "free"
+
+[install]
+library = false
+
+[dev-dependencies]
+test-drive.git = "https://github.com/fortran-lang/test-drive"
+test-drive.tag = "v0.6.1"

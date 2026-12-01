@@ -1,0 +1,9 @@
+# Normalize line endings of text files
+* text=auto eol=lf
+
+# The legacy MATLAB code is kept byte for byte (it uses CRLF line endings) and
+# out of the language statistics of GitHub
+legacy/** -text linguist-vendored
+
+# Mark documentation for the language statistics
+docs/** linguist-documentation
