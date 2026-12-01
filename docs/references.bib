@@ -1,0 +1,253 @@
+% References of Sod-1D: the shock-tube problem, its exact solution, the test
+% problems and the numerical methods implemented or planned (see ROADMAP.md).
+% Every DOI was checked against the publisher or an index of the literature.
+
+% ---------------------------------------------------------------------------
+% The shock-tube problem and its exact solution
+% ---------------------------------------------------------------------------
+
+@article{Sod1978,
+  author  = {Sod, Gary A.},
+  title   = {A survey of several finite difference methods for systems of nonlinear
+             hyperbolic conservation laws},
+  journal = {Journal of Computational Physics},
+  volume  = {27},
+  number  = {1},
+  pages   = {1--31},
+  year    = {1978},
+  doi     = {10.1016/0021-9991(78)90023-2}
+}
+
+@article{Lax1954,
+  author  = {Lax, Peter D.},
+  title   = {Weak solutions of nonlinear hyperbolic equations and their numerical
+             computation},
+  journal = {Communications on Pure and Applied Mathematics},
+  volume  = {7},
+  number  = {1},
+  pages   = {159--193},
+  year    = {1954},
+  doi     = {10.1002/cpa.3160070112}
+}
+
+@book{Toro2009,
+  author    = {Toro, Eleuterio F.},
+  title     = {Riemann Solvers and Numerical Methods for Fluid Dynamics: A Practical
+               Introduction},
+  edition   = {3},
+  publisher = {Springer},
+  address   = {Berlin, Heidelberg},
+  year      = {2009},
+  doi       = {10.1007/b79761}
+}
+
+@book{LeVeque2002,
+  author    = {LeVeque, Randall J.},
+  title     = {Finite Volume Methods for Hyperbolic Problems},
+  series    = {Cambridge Texts in Applied Mathematics},
+  publisher = {Cambridge University Press},
+  address   = {Cambridge},
+  year      = {2002},
+  doi       = {10.1017/CBO9780511791253}
+}
+
+% ---------------------------------------------------------------------------
+% Test problems
+% ---------------------------------------------------------------------------
+
+@article{LiskaWendroff2003,
+  author  = {Liska, Richard and Wendroff, Burton},
+  title   = {Comparison of several difference schemes on {1D} and {2D} test problems
+             for the {E}uler equations},
+  journal = {SIAM Journal on Scientific Computing},
+  volume  = {25},
+  number  = {3},
+  pages   = {995--1017},
+  year    = {2003},
+  doi     = {10.1137/S1064827502402120}
+}
+
+@article{WoodwardColella1984,
+  author  = {Woodward, Paul and Colella, Phillip},
+  title   = {The numerical simulation of two-dimensional fluid flow with strong shocks},
+  journal = {Journal of Computational Physics},
+  volume  = {54},
+  number  = {1},
+  pages   = {115--173},
+  year    = {1984},
+  doi     = {10.1016/0021-9991(84)90142-6}
+}
+
+@article{ShuOsher1989,
+  author  = {Shu, Chi-Wang and Osher, Stanley},
+  title   = {Efficient implementation of essentially non-oscillatory shock-capturing
+             schemes, {II}},
+  journal = {Journal of Computational Physics},
+  volume  = {83},
+  number  = {1},
+  pages   = {32--78},
+  year    = {1989},
+  doi     = {10.1016/0021-9991(89)90222-2}
+}
+
+% ---------------------------------------------------------------------------
+% Numerical fluxes
+% ---------------------------------------------------------------------------
+
+@article{Roe1981,
+  author  = {Roe, Philip L.},
+  title   = {Approximate {R}iemann solvers, parameter vectors, and difference schemes},
+  journal = {Journal of Computational Physics},
+  volume  = {43},
+  number  = {2},
+  pages   = {357--372},
+  year    = {1981},
+  doi     = {10.1016/0021-9991(81)90128-5}
+}
+
+@article{Harten1983,
+  author  = {Harten, Ami},
+  title   = {High resolution schemes for hyperbolic conservation laws},
+  journal = {Journal of Computational Physics},
+  volume  = {49},
+  number  = {3},
+  pages   = {357--393},
+  year    = {1983},
+  doi     = {10.1016/0021-9991(83)90136-5}
+}
+
+@article{HartenLaxvanLeer1983,
+  author  = {Harten, Amiram and Lax, Peter D. and van Leer, Bram},
+  title   = {On upstream differencing and {G}odunov-type schemes for hyperbolic
+             conservation laws},
+  journal = {SIAM Review},
+  volume  = {25},
+  number  = {1},
+  pages   = {35--61},
+  year    = {1983},
+  doi     = {10.1137/1025002}
+}
+
+@article{ToroSpruceSpeares1994,
+  author  = {Toro, Eleuterio F. and Spruce, M. and Speares, W.},
+  title   = {Restoration of the contact surface in the {HLL}-{R}iemann solver},
+  journal = {Shock Waves},
+  volume  = {4},
+  number  = {1},
+  pages   = {25--34},
+  year    = {1994},
+  doi     = {10.1007/BF01414629}
+}
+
+@article{StegerWarming1981,
+  author  = {Steger, Joseph L. and Warming, R. F.},
+  title   = {Flux vector splitting of the inviscid gasdynamic equations with
+             application to finite-difference methods},
+  journal = {Journal of Computational Physics},
+  volume  = {40},
+  number  = {2},
+  pages   = {263--293},
+  year    = {1981},
+  doi     = {10.1016/0021-9991(81)90210-2}
+}
+
+@inproceedings{vanLeer1982,
+  author    = {van Leer, Bram},
+  title     = {Flux-vector splitting for the {E}uler equations},
+  booktitle = {Eighth International Conference on Numerical Methods in Fluid Dynamics},
+  series    = {Lecture Notes in Physics},
+  volume    = {170},
+  pages     = {507--512},
+  publisher = {Springer},
+  address   = {Berlin, Heidelberg},
+  year      = {1982},
+  doi       = {10.1007/3-540-11948-5_66}
+}
+
+@article{Liou1996,
+  author  = {Liou, Meng-Sing},
+  title   = {A sequel to {AUSM}: {AUSM}+},
+  journal = {Journal of Computational Physics},
+  volume  = {129},
+  number  = {2},
+  pages   = {364--382},
+  year    = {1996},
+  doi     = {10.1006/jcph.1996.0256}
+}
+
+% ---------------------------------------------------------------------------
+% Reconstruction and time integration
+% ---------------------------------------------------------------------------
+
+@article{vanLeer1979,
+  author  = {van Leer, Bram},
+  title   = {Towards the ultimate conservative difference scheme. {V}. {A} second-order
+             sequel to {G}odunov's method},
+  journal = {Journal of Computational Physics},
+  volume  = {32},
+  number  = {1},
+  pages   = {101--136},
+  year    = {1979},
+  doi     = {10.1016/0021-9991(79)90145-1}
+}
+
+@article{vanAlbada1982,
+  author  = {van Albada, G. D. and van Leer, Bram and Roberts, Jr., W. W.},
+  title   = {A comparative study of computational methods in cosmic gas dynamics},
+  journal = {Astronomy and Astrophysics},
+  volume  = {108},
+  pages   = {76--84},
+  year    = {1982}
+}
+
+@article{GottliebShuTadmor2001,
+  author  = {Gottlieb, Sigal and Shu, Chi-Wang and Tadmor, Eitan},
+  title   = {Strong stability-preserving high-order time discretization methods},
+  journal = {SIAM Review},
+  volume  = {43},
+  number  = {1},
+  pages   = {89--112},
+  year    = {2001},
+  doi     = {10.1137/S003614450036757X}
+}
+
+% ---------------------------------------------------------------------------
+% Adaptive meshes and adjoints
+% ---------------------------------------------------------------------------
+
+@article{TangTang2003,
+  author  = {Tang, Huazhong and Tang, Tao},
+  title   = {Adaptive mesh methods for one- and two-dimensional hyperbolic
+             conservation laws},
+  journal = {SIAM Journal on Numerical Analysis},
+  volume  = {41},
+  number  = {2},
+  pages   = {487--515},
+  year    = {2003},
+  doi     = {10.1137/S003614290138437X}
+}
+
+@article{GilesUlbrich2010a,
+  author  = {Giles, Mike and Ulbrich, Stefan},
+  title   = {Convergence of linearized and adjoint approximations for discontinuous
+             solutions of conservation laws. {P}art 1: Linearized approximations and
+             linearized output functionals},
+  journal = {SIAM Journal on Numerical Analysis},
+  volume  = {48},
+  number  = {3},
+  pages   = {882--904},
+  year    = {2010}
+}
+
+@article{GilesUlbrich2010b,
+  author  = {Giles, Mike and Ulbrich, Stefan},
+  title   = {Convergence of linearized and adjoint approximations for discontinuous
+             solutions of conservation laws. {P}art 2: Adjoint approximations and
+             extensions},
+  journal = {SIAM Journal on Numerical Analysis},
+  volume  = {48},
+  number  = {3},
+  pages   = {905--921},
+  year    = {2010},
+  doi     = {10.1137/09078078X}
+}
