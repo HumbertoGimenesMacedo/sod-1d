@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata below."
+type: software
+title: "sod1d: a finite-volume solver for the one-dimensional Euler equations"
+abstract: >-
+  sod1d solves shock-tube and Riemann problems for the one-dimensional Euler
+  equations of an ideal gas with finite-volume methods: approximate Riemann
+  solvers and flux-vector splittings, MUSCL reconstruction, explicit and
+  implicit time integration, an exact Riemann solver for verification, and a
+  design prepared for discrete adjoint computations.
+authors:
+  - given-names: "Humberto Gimenes"
+    family-names: "Macedo"
+    orcid: "https://orcid.org/0000-0002-0858-6283"
+    affiliation: "Institute of Mathematics, Statistics and Scientific Computing (IMECC), University of Campinas (UNICAMP)"
+repository-code: "https://github.com/HumbertoGimenesMacedo/sod-1d"
+license: MIT
+keywords:
+  - Euler equations
+  - Riemann problem
+  - shock tube
+  - finite-volume method
+  - computational fluid dynamics
+  - Fortran
