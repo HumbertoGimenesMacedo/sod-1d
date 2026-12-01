@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.compiler }}, ${{ matrix.std }}, ${{ matrix.profile }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { compiler: gfortran-13, std: f2018, profile: debug }
+          - { compiler: gfortran-13, std: f2018, profile: release }
+          - { compiler: gfortran-14, std: f2023, profile: debug }
+          - { compiler: gfortran-14, std: f2023, profile: release }
+    env:
+      FPM_FC: ${{ matrix.compiler }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install the compiler and fpm
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ${{ matrix.compiler }}
+          pip install fpm==0.12.0
+
+      - name: Show the tool versions
+        run: |
+          ${{ matrix.compiler }} --version
+          fpm --version
+
+      - name: Set the compiler flags
+        run: |
+          flags="-std=${{ matrix.std }}"
+          if [ "${{ matrix.profile }}" = "debug" ]; then
+            flags="$flags -fcheck=all -ffpe-trap=invalid,zero,overflow"
+          fi
+          echo "FFLAGS_EXTRA=$flags" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: fpm build --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA"
+
+      - name: Test
+        run: fpm test --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA"
+
+      - name: Run the program
+        run: fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- --version
+
+  formatting:
+    name: Formatting (fprettify, ruff)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install fprettify and ruff
+        run: pip install fprettify==0.3.7 ruff==0.17.6
+
+      - name: Check the Fortran formatting
+        run: |
+          fprettify --diff -r src app test > fprettify.diff
+          if [ -s fprettify.diff ]; then
+            cat fprettify.diff
+            echo "::error::Fortran sources are not formatted; run 'fprettify -r src app test'."
+            exit 1
+          fi
+
+      - name: Check the Python scripts
+        run: |
+          ruff check scripts
+          ruff format --check scripts
+
+  citation:
+    name: Citation metadata (CITATION.cff)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install cffconvert
+        run: pip install cffconvert==2.0.0
+
+      - name: Validate CITATION.cff
+        run: cffconvert --validate
