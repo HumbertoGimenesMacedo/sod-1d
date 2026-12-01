@@ -53,14 +53,14 @@ rest, with different densities and pressures. When the diaphragm is removed at
 $t = 0$, the flow is governed by the one-dimensional Euler equations
 
 $$
-\frac{\partial \mathbf q(x,t)}{\partial t} + \frac{\partial \mathbf F(\mathbf q(x,t))}{\partial x} = \mathbf 0_{\mathbb R^3},
+\frac{\partial 𝐪(x,t)}{\partial t} + \frac{\partial 𝐅(𝐪(x,t))}{\partial x} = 𝟎_{ℝ^3},
 $$
 
-where, for a state $\mathbf q = [\rho,\ \rho u,\ E]^T$ (density, momentum and
+where, for a state $𝐪 = [\rho,\ \rho u,\ E]^T$ (density, momentum and
 total energy per unit volume),
 
 $$
-\mathbf F(\mathbf q) = \left[\rho u,\ \rho u^2 + p,\ u\,(E + p)\right]^T,
+𝐅(𝐪) = \left[\rho u,\ \rho u^2 + p,\ u\,(E + p)\right]^T,
 \qquad
 p = (\gamma - 1)\left(E - \tfrac{1}{2}\rho u^2\right).
 $$
