@@ -1,0 +1,6 @@
+indent = 4
+line-length = 100
+whitespace = 2
+strict-indent = true
+enable-decl = true
+case = [1, 1, 1, 1]
