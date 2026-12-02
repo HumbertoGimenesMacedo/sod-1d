@@ -2,9 +2,9 @@
 !> which the metadata of the run report and a checkpoint keeps so that the run
 !> can continue exactly as if it had not stopped.
 !>
-!> The quantities of the time loop are dimensionless, as the solver computes
-!> them (`sod1d_nondim`); the times of the snapshots and their errors are in
-!> the units of the input.
+!> The quantities of the time loop and the totals and fluxes of the snapshots
+!> are dimensionless, as the solver computes them (`sod1d_nondim`); the times
+!> of the snapshots and their errors are in the units of the input.
 module sod1d_run_record
     use sod1d_kinds, only: wp
     implicit none(type, external)
@@ -19,6 +19,8 @@ module sod1d_run_record
         real(wp) :: time = 0.0_wp         !! t_k, in the units of the input
         logical :: has_errors = .false.   !! whether the exact solution is known at t_k
         real(wp) :: errors(3, 3) = 0.0_wp !! norms L1, L2, L-infinity (rows) of the errors of rho, u, p
+        real(wp) :: totals(3) = 0.0_wp    !! totals of rho, m and E at t_k
+        real(wp) :: boundary_flux(3) = 0.0_wp  !! time integral of F(x_max) - F(x_min) until t_k
     end type snapshot_record_t
 
     !> Counters and accumulated quantities of the time loop.

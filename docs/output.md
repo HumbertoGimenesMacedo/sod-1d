@@ -61,8 +61,8 @@ does not exist or is not finite is `null`.
 | `steps`, `time` | time steps taken and time reached |
 | `halvings` | steps halved to keep density and pressure positive (exploratory mode) |
 | `largest_cfl` | largest CFL number of the steps |
-| `snapshots` | one object per solution written: `index` $k$, `time` $t_k$, `step`, `file`, and `errors` |
-| `exact_solution` | whether the case has one (`available`), `valid_until` (`null`: at every time), and a `note` |
+| `snapshots` | one object per solution written: `index` $k$, `time` $t_k$, `step`, `file`, its `conservation` and its `errors` |
+| `exact_solution` | whether the case has one (`available`), `valid_until` (`null`: at every time), a `note` and, for the Riemann problem, its waves (`riemann`) |
 | `conservation` | totals of mass, momentum and energy: `initial_totals`, `final_totals`, `boundary_flux`, `defect` |
 | `positivity` | `smallest_density` and `smallest_pressure` of the whole run |
 | `timings` | wall-clock and processor seconds of the run (`total`) and of its parts: `setup`, `spatial_operator`, `output` |
@@ -98,6 +98,24 @@ cell average and that of the exact cell average. Snapshots after the end of
 the validity, and those of cases without an exact solution, have
 `"errors": null`.
 
+### Waves of the exact solution
+
+For the Riemann problem, `exact_solution.riemann` holds the wave structure,
+from which the positions of the waves follow at any time before
+`valid_until`:
+
+| Member | Contents |
+|---|---|
+| `x0` | initial position of the discontinuity |
+| `vacuum` | whether the two rarefactions are separated by a vacuum |
+| `star` | `pressure`, `velocity`, `density_left` and `density_right` of the star region (`null` with a vacuum) |
+| `contact_speed` | speed of the contact discontinuity (`null` with a vacuum) |
+| `left_wave`, `right_wave` | `{"kind": "shock", "speed": ...}` or `{"kind": "rarefaction", "head_speed": ..., "tail_speed": ...}` |
+| `reflection` | `null`, or the reflection of a shock at a wall: the `wall` (`"left"` or `"right"`), the `time` the shock reaches it, the `speed` of the reflected shock and the `state` $[\rho, u, p]$ behind it |
+
+The contact is at $x_0 + u^\ast t$, a shock of speed $S$ at $x_0 + S t$, and
+the reflected shock at $x_{\mathrm{wall}} + S_r (t - t_r)$.
+
 ### Conservation
 
 With the totals $T(t) = \sum_{j=1}^{N} \Delta x_j\, 𝐪_j(t)$ of mass,
@@ -112,7 +130,10 @@ $$
 The scheme is conservative, so $D(t)$ vanishes up to rounding errors whatever
 the boundary conditions. With periodic boundaries the fluxes through the ends
 cancel; with walls, the fluxes of mass and energy through them are zero, and
-the momentum flux is the force of the pressure on the walls.
+the momentum flux is the force of the pressure on the walls. The member
+`conservation` of the run holds these quantities at the end, and that of
+each snapshot holds its `totals`, `boundary_flux` and `defect` at $t_k$, the
+history of the conservation.
 
 ## Checkpoints and restart
 
@@ -135,7 +156,9 @@ and the group `&output`: a run can thus be extended to a later final time, or
 given more steps. The snapshot $k$ is at $k\, t_{\mathrm{final}} / n$ of the
 configuration in use, so keeping $t_{\mathrm{final}} / n$ unchanged continues
 the numbering of the earlier snapshots. The checkpoint must come from the same
-kind of machine, since it is written in its byte order.
+kind of machine, since it is written in its byte order, and from a version
+of sod1d with the same format of checkpoints (format 2 since the version after
+0.1.0, whose format 1 had no conservation in the snapshots).
 
 ## Progress messages
 

@@ -183,9 +183,7 @@ contains
         right_kind = boundary_of(config%boundary%right)
 
         call prepare_exact_solution(config, result%exact)
-        info%exact_available = result%exact%available
-        info%exact_until = result%exact%valid_until
-        info%exact_note = result%exact%note
+        info%exact = result%exact
 
         if (options%write_files) then
             folder = trim(config%output%folder)
@@ -378,6 +376,8 @@ contains
                 q_input(:, i) = conservative_from_dimensionless(q(:, i), scales)
                 w(:, i) = primitive_from_conservative(q_input(:, i), gamma)
             end do
+            snapshot%totals = totals(q(:, 1:n), widths)
+            snapshot%boundary_flux = record%boundary_flux
             if (result%exact%available .and. snapshot%time <= result%exact%valid_until) then
                 allocate (q_exact(3, n), w_exact(3, n))
                 call exact_averages(result%exact, result%mesh%faces, snapshot%time, q_exact)

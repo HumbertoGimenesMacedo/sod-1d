@@ -134,6 +134,8 @@ contains
             snapshot%time = 0.1_wp*real(k, wp)
             snapshot%has_errors = k == 1
             snapshot%errors = real(k, wp)/3.0_wp
+            snapshot%totals = [1.0_wp, -1.0_wp/3.0_wp, 2.5_wp]*real(k + 1, wp)
+            snapshot%boundary_flux = [0.0_wp, 1.0e-300_wp, -7.0_wp]*real(k + 1, wp)
             call add_snapshot(written%record, snapshot)
         end do
 
@@ -166,8 +168,10 @@ contains
             call check(error, s%index == 1 .and. s%step == 60 .and. s%has_errors .and. &
                        .not. read_back%record%snapshots(1)%has_errors, "snapshot counters")
             if (allocated(error)) return
-            call check_close(error, [s%time, reshape(s%errors, [9])], &
-                             [0.1_wp, spread(1.0_wp/3.0_wp, 1, 9)], 0.0_wp, 0.0_wp, &
+            call check_close(error, [s%time, reshape(s%errors, [9]), s%totals, s%boundary_flux], &
+                             [0.1_wp, spread(1.0_wp/3.0_wp, 1, 9), &
+                              2.0_wp*[1.0_wp, -1.0_wp/3.0_wp, 2.5_wp], &
+                              2.0_wp*[0.0_wp, 1.0e-300_wp, -7.0_wp]], 0.0_wp, 0.0_wp, &
                              "snapshot values")
         end associate
     end subroutine test_checkpoint_round_trip

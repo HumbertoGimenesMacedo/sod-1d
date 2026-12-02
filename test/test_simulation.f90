@@ -178,8 +178,17 @@ contains
         call check_close(error, result%defect, [0.0_wp, 0.0_wp, 0.0_wp], 0.0_wp, 1.0e-13_wp, &
                          "defect")
         if (allocated(error)) return
-        if (.not. abs(result%final_totals(2)) > 1.0e-3_wp) &
+        if (.not. abs(result%final_totals(2)) > 1.0e-3_wp) then
             call test_failed(error, "the walls exert no force")
+            return
+        end if
+        ! The last snapshot records the same totals and fluxes (dimensionless
+        ! case: the same units).
+        associate (last => result%record%snapshots(size(result%record%snapshots)))
+            call check_close(error, [last%totals, last%boundary_flux], &
+                             [result%final_totals, result%boundary_flux], 0.0_wp, 0.0_wp, &
+                             "totals and fluxes of the last snapshot")
+        end associate
     end subroutine test_conservation_walls
 
     !> The mirror image of Sod's problem (states exchanged) gives the mirror

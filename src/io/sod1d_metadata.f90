@@ -1,9 +1,9 @@
 !> Metadata of a run, written as `run.json` in the results folder: the
 !> program and its version, the input and the complete configuration, the
 !> reference scales, the counters of the time loop, the snapshots with their
-!> errors against the exact solution, the conservation and positivity
-!> diagnostics and the times of the main parts of the run. docs/output.md
-!> describes every member.
+!> errors against the exact solution and their conservation diagnostics, the
+!> wave structure of the exact solution, the positivity diagnostics and the
+!> times of the main parts of the run. docs/output.md describes every member.
 !>
 !> Values are in the units of the input; the record of the run holds them
 !> dimensionless (`sod1d_run_record`), and they are converted here.
@@ -15,6 +15,7 @@ module sod1d_metadata
     use sod1d_config, only: simulation_config_t, reference_scales_of
     use sod1d_timer, only: timer_t
     use sod1d_run_record, only: run_record_t
+    use sod1d_exact_solution, only: exact_solution_t, exact_tube
     use sod1d_json, only: json_writer_t
     implicit none(type, external)
     private
@@ -40,9 +41,7 @@ module sod1d_metadata
         integer :: n_cells = 0                             !! number of cells
         real(wp) :: widths(2) = 0.0_wp                     !! smallest and largest width
         real(wp) :: final_totals(3) = 0.0_wp               !! totals at the end (dimensionless)
-        logical :: exact_available = .false.               !! whether an exact solution is known
-        real(wp) :: exact_until = 0.0_wp                   !! last time it is exact
-        character(len=:), allocatable :: exact_note        !! why there is none, or what ends it
+        type(exact_solution_t) :: exact                    !! exact solution of the case
         type(timer_t) :: timers(size(timer_names))         !! times of the parts of the run
     end type run_info_t
 
@@ -134,6 +133,12 @@ contains
                     call json%add_string("file", "solution_"// &
                                          snapshot_label(snapshot%index, &
                                                         config%output%n_snapshots)//".csv")
+                    call json%begin_object("conservation")
+                    call json%add_reals("totals", snapshot%totals*totals_units)
+                    call json%add_reals("boundary_flux", snapshot%boundary_flux*totals_units)
+                    call json%add_reals("defect", (snapshot%totals - record%initial_totals + &
+                                                   snapshot%boundary_flux)*totals_units)
+                    call json%end_object()
                     if (snapshot%has_errors) then
                         call json%begin_object("errors")
                         do i = 1, 3
@@ -153,15 +158,7 @@ contains
         end if
         call json%end_array()
 
-        call json%begin_object("exact_solution")
-        call json%add_logical("available", info%exact_available)
-        if (info%exact_available) then
-            call json%add_real("valid_until", info%exact_until)
-        else
-            call json%add_null("valid_until")
-        end if
-        call json%add_string("note", info%exact_note)
-        call json%end_object()
+        call write_exact_solution(json, info%exact)
 
         call json%begin_object("conservation")
         call json%add_strings("variables", [string_t("mass"), string_t("momentum"), &
@@ -207,6 +204,87 @@ contains
                time(3:4)//":"//time(5:6)
         if (len_trim(zone) == 5) text = text//zone(1:3)//":"//zone(4:5)
     end function iso_date
+
+    !> Whether the case has an exact solution, until when, and, for the
+    !> Riemann problem, its waves: the star region, the kind and the speeds of
+    !> the left and right waves, the speed of the contact and the reflection of
+    !> the shock at a wall, all in the units of the input.
+    subroutine write_exact_solution(json, exact)
+        type(json_writer_t), intent(inout) :: json
+        type(exact_solution_t), intent(in) :: exact
+
+        call json%begin_object("exact_solution")
+        call json%add_logical("available", exact%available)
+        if (exact%available) then
+            call json%add_real("valid_until", exact%valid_until)
+        else
+            call json%add_null("valid_until")
+        end if
+        if (allocated(exact%note)) then
+            call json%add_string("note", exact%note)
+        else
+            call json%add_string("note", "")
+        end if
+
+        if (exact%available .and. exact%kind == exact_tube) then
+            associate (tube => exact%tube, s => exact%tube%riemann)
+                call json%begin_object("riemann")
+                call json%add_real("x0", tube%x0)
+                call json%add_logical("vacuum", s%vacuum)
+                if (s%vacuum) then
+                    call json%add_null("star")
+                    call json%add_null("contact_speed")
+                else
+                    call json%begin_object("star")
+                    call json%add_real("pressure", s%p_star)
+                    call json%add_real("velocity", s%u_star)
+                    call json%add_real("density_left", s%rho_star_left)
+                    call json%add_real("density_right", s%rho_star_right)
+                    call json%end_object()
+                    call json%add_real("contact_speed", s%u_star)
+                end if
+                call write_wave(json, "left_wave", s%left_shock .and. .not. s%vacuum, &
+                                s%left_head, s%left_tail)
+                call write_wave(json, "right_wave", s%right_shock .and. .not. s%vacuum, &
+                                s%right_head, s%right_tail)
+                if (tube%reflected) then
+                    call json%begin_object("reflection")
+                    call json%add_string("wall", trim(merge("right", "left ", &
+                                                            tube%reflection_side > 0)))
+                    call json%add_real("time", tube%reflection_time)
+                    call json%add_real("speed", tube%reflected_speed)
+                    call json%add_reals("state", tube%reflected_state)
+                    call json%end_object()
+                else
+                    call json%add_null("reflection")
+                end if
+                call json%end_object()
+            end associate
+        else
+            call json%add_null("riemann")
+        end if
+        call json%end_object()
+    end subroutine write_exact_solution
+
+    !> A wave of the Riemann problem: a shock with its speed, or a rarefaction
+    !> with the speeds of its head and tail.
+    subroutine write_wave(json, key, shock, head, tail)
+        type(json_writer_t), intent(inout) :: json
+        character(len=*), intent(in) :: key
+        logical, intent(in) :: shock
+        real(wp), intent(in) :: head, tail
+
+        call json%begin_object(key)
+        if (shock) then
+            call json%add_string("kind", "shock")
+            call json%add_real("speed", head)
+        else
+            call json%add_string("kind", "rarefaction")
+            call json%add_real("head_speed", head)
+            call json%add_real("tail_speed", tail)
+        end if
+        call json%end_object()
+    end subroutine write_wave
 
     !> Every parameter of the configuration, group by group.
     subroutine write_configuration(json, config)
