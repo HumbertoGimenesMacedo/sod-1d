@@ -64,6 +64,9 @@ Language:
 - Library code never calls `stop`; errors are returned through a status
   argument or reported by a dedicated error routine.
 - Input and output happen only in the input and output modules.
+- C is used only for what standard Fortran cannot do (creating folders), in
+  small files of `src/io/` called through `bind(c)` interfaces; the C code
+  follows C99 and POSIX, with the equivalent calls on Windows.
 
 Organization:
 

@@ -32,8 +32,8 @@ resolution of discontinuities and cost). Flows with a variable cross-section
 | 0 | Repository setup | | done |
 | 1 | Physical core | | done |
 | 2 | Input | | done |
-| 3 | Exact solutions: Riemann problem, shock reflection, shock-tube relation | | next |
-| 4 | First complete solver (first order), open and closed tubes | v0.1.0 | planned |
+| 3 | Exact solutions: Riemann problem, shock reflection, shock-tube relation | | done |
+| 4 | First complete solver (first order), open and closed tubes | v0.1.0 | next |
 | 5 | Post-processing and solution metrics | | planned |
 | 6 | Numerical fluxes, including Godunov's | | planned |
 | 7 | Second order and positivity preservation | v0.2.0 | planned |
@@ -135,34 +135,45 @@ the reference scales.
 
 - `exact_riemann` (Toro, *Riemann Solvers and Numerical Methods for Fluid
   Dynamics*, ch. 4): pressure function with one ratio of specific heats per
-  side, $\gamma_L$ and $\gamma_R$; Newton iteration with adaptive initial
-  guess, vacuum detection, sampling at $(x - x_0)/t$.
-- `quadrature`: cell averages of the exact solution.
-- `shock_reflection`: reflection of a shock at a closed end of the tube. The
-  reflected shock solves the Riemann problem between the state behind the
-  incident shock and its mirror image (same density and pressure, opposite
-  velocity). The solution of a closed tube is exact until the reflected shock
-  meets the contact discontinuity or the head of the rarefaction reaches the
-  other end.
+  side, $\gamma_L$ and $\gamma_R$; Newton iteration kept positive, from
+  Toro's adaptive initial guess; the vacuum generated between two strong
+  rarefactions; sampling at $(x - x_0)/t$.
+- `quadrature` and `exact_averages`: cell averages of the exact solution, with
+  each cell split at the fronts of the waves and each piece integrated by the
+  8-point Gauss-Legendre rule, exact inside the fans for $\gamma = 1.4$ and
+  $5/3$.
+- `shock_reflection`: shock tube with open, closed (wall) and fixed ends. A
+  shock that reaches a wall reflects: the reflected shock solves the Riemann
+  problem between the state behind the incident shock and its mirror image
+  (same density and pressure, opposite velocity). The ends are examined in the
+  order of time, and the solution is exact until the first event it does not
+  cover: the reflected shock meets the contact, the head of a rarefaction
+  reaches a wall, or a wave reaches a fixed end.
 - `shock_tube_relation`: the classic shock-tube relation (Anderson, *Modern
   Compressible Flow*, ch. 7), which gives the diaphragm pressure ratio
   $p_4/p_1$ as a function of the shock Mach number $M_s$ for a driver gas (4)
   and a driven gas (1) with their own ratios of specific heats and speeds of
-  sound, and its inverse $M_s(p_4/p_1)$ by Newton's method.
-- Command `sod1d exact`, writing the exact solution in the format of the
-  numerical output.
+  sound; its inverse $M_s(p_4/p_1)$ by safeguarded Newton; the largest Mach
+  number of a pair of gases; the pressure ratio and the Mach number of the
+  reflected shock.
+- Command `sod1d exact`, writing the exact cell averages on the mesh of the
+  case at the output times, in the CSV format of the numerical output; a C
+  helper creates the results folder.
 
-Tests: star-region values of the five tests of Toro's chapter 4 (Table 4.3);
-comparison with the independent `sodshock` package and with the Python solver
-of `scripts/`, with reference data and their provenance stored in
-`test/data/`; Galilean invariance (adding a uniform velocity $U$ to both
-states shifts the solution by $U t$ and adds $U$ to the velocity); the
+Tests: star regions of Toro's tests 1 to 4 within half a unit of the last
+digit of Table 4.3, and of test 5 when its data are the unrounded star states
+of tests 3 and 4, from which Toro computed it; Leblanc's problem to 15 digits
+against Guermond, Nazarov, Popov and Tomas; point values against the
+independent `sodshock` package and the Python solver of `scripts/`, with
+reference data and their provenance in `test/data/`; Galilean invariance; the
 Rankine-Hugoniot conditions across every shock and the isentropic relations
-across every rarefaction hold to round-off, also with $\gamma_L \neq \gamma_R$;
-the pressure ratio across the reflected shock, for an incident shock moving
-into gas at rest, against its closed form; $M_s(p_4/p_1)$ against the shock
-speed of the corresponding Riemann problem, for one gas and for helium driving
-air.
+across every rarefaction, also with $\gamma_L \neq \gamma_R$; the vacuum; the
+reflected state at rest with the closed forms of $p_5/p_2$ and of the
+reflected Mach number, for one and two gases; mass and energy conserved and
+momentum changed by the wall forces in a closed tube; the integral form of the
+conservation laws for the cell averages; $M_s(p_4/p_1)$ against the shock
+speed of the Riemann problem, for one gas and for helium driving air, and the
+Mach numbers of the pressure ratios 5 to 100 of the CC-299 cases.
 
 ### Phase 4: first complete solver (first order), open and closed tubes
 
