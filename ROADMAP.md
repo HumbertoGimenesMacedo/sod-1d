@@ -5,43 +5,61 @@ own branch and merged through a pull request after review; the pull request
 lists what was done, why, and which tests cover it. Each phase has a GitHub
 milestone with the same name.
 
-Notation: $N$ cells, $n_g$ ghost cells on each side, cell averages
-$𝐪_j(t) \in ℝ^3$, $𝐐(t) = [𝐪_1(t), \dots, 𝐪_N(t)] \in ℝ^{3 \times N}$,
-primitive variables $𝐰 = [\rho, u, p]^T$, and the semi-discrete system
+Notation: $N$ cells, $n_g$ ghost cells on each side, $m$ equations ($m = 3$
+for one gas, $m = 4$ for two gases), cell averages $𝐪_j(t) \in ℝ^m$,
+$𝐐(t) = [𝐪_1(t), \dots, 𝐪_N(t)] \in ℝ^{m \times N}$, primitive variables
+$𝐰 = [\rho, u, p]^T$ for one gas, and the semi-discrete system
 
 $$
 \frac{\mathrm d 𝐐(t)}{\mathrm d t} = \mathcal L_{𝛍}(𝐐(t)),
 $$
 
-where $𝛍$ collects the parameters (ratio of specific heats,
+where $𝛍$ collects the parameters (ratios of specific heats,
 initial states, scheme parameters).
+
+## Scope
+
+The phases cover the shock tube completely: open and closed tubes, one or two
+gases, the exact solutions and the classic shock-tube relation, robustness on
+severe problems, and a quantitative comparison of the schemes (accuracy,
+resolution of discontinuities and cost). Flows with a variable cross-section
+(quasi-one-dimensional nozzles) are outside the scope.
 
 ## Status
 
-| Phase | Content | Release |
-|---|---|---|
-| 0 | Repository setup | |
-| 1 | Physical core | |
-| 2 | Input | |
-| 3 | Exact Riemann solver | |
-| 4 | First complete solver (first order) | v0.1.0 |
-| 5 | Post-processing | |
-| 6 | Numerical fluxes | |
-| 7 | Second order | v0.2.0 |
-| 8 | Implicit time integration | v0.3.0 |
-| 9 | Classic schemes of the CC-299 code | v0.4.0 |
-| 10 | Verification campaign, documentation | v1.0.0 |
-| 11 | Moving mesh (optional) | |
-| 12 | Discrete adjoint (future project) | |
+| Phase | Content | Release | State |
+|---|---|---|---|
+| 0 | Repository setup | | done |
+| 1 | Physical core | | in progress |
+| 2 | Input | | planned |
+| 3 | Exact solutions: Riemann problem, shock reflection, shock-tube relation | | planned |
+| 4 | First complete solver (first order), open and closed tubes | v0.1.0 | planned |
+| 5 | Post-processing and solution metrics | | planned |
+| 6 | Numerical fluxes, including Godunov's | | planned |
+| 7 | Second order and positivity preservation | v0.2.0 | planned |
+| 8 | Implicit time integration | v0.3.0 | planned |
+| 9 | Classic schemes of the CC-299 code | v0.4.0 | planned |
+| 10 | Two gases | v0.5.0 | planned |
+| 11 | Verification campaign, documentation | v1.0.0 | planned |
+| 12 | Moving mesh (optional) | | planned |
+| 13 | Discrete adjoint (future project) | | planned |
 
 ## Technical decisions
 
 - Fortran 2018, compiled with `-std=f2018` (gfortran 13) and `-std=f2023`
   (gfortran 14); features specific to Fortran 2023 only when every compiler of
-  the CI accepts them.
+  the CI accepts them. The CI runs on Linux and on Windows (gfortran and fpm of
+  MSYS2).
 - Build with fpm; unit tests with test-drive; formatting with fprettify.
 - Finite-volume formulation with a cell width $\Delta x_j$ per cell; uniform
   mesh by default.
+- The finite-volume framework (mesh, ghost cells, reconstruction, time
+  integration, output) works on states with $m$ components; the physics
+  (equation of state, flux, eigensystem, wave speeds) lives in kernels per
+  model: one gas ($m = 3$) and two gases ($m = 4$, phase 10). The model is
+  selected by a flag, so the kernels stay plain procedures.
+- The exact solutions accept one ratio of specific heats per side from
+  phase 3 on, as the two-gas model requires.
 - Dimensionless variables inside the solver; input in physical or
   dimensionless units.
 - Output: CSV written with 17 significant digits (`ES24.16E3`), metadata in
@@ -62,14 +80,16 @@ initial states, scheme parameters).
   legacy state tagged `v0-matlab`.
 - fpm skeleton, `.gitignore`, `.editorconfig`, `.gitattributes`, LICENSE,
   CITATION.cff, CHANGELOG, README, CONTRIBUTING and this roadmap.
-- CI: gfortran 13 and 14, debug and release profiles, formatting checks,
-  citation metadata validation.
+- CI: gfortran 13 and 14 on Linux and gfortran of MSYS2 on Windows, debug and
+  release profiles, formatting checks, citation metadata validation.
 - README figure and animation of the exact solution of Sod's problem
-  (`scripts/readme_figure.py`); they gain the solution of sod1d in phase 10.
+  (`scripts/readme_figure.py`); they gain the solution of sod1d in phase 11.
 
 Acceptance: `fpm build` and `fpm test` pass in the CI.
 
 ### Phase 1: physical core
+
+Kernels of the single-gas model ($m = 3$).
 
 - `smooth_ops`: smooth absolute value $|z|_\varepsilon = \sqrt{z^2 + \varepsilon^2}$,
   smooth maximum $\max_\varepsilon(a, b) = (a + b + |a - b|_\varepsilon)/2$,
@@ -100,12 +120,24 @@ converge to the exact ones as $\varepsilon \to 0$.
 
 Tests: valid and invalid input files; every expected error is detected.
 
-### Phase 3: exact Riemann solver
+### Phase 3: exact solutions
 
 - `exact_riemann` (Toro, *Riemann Solvers and Numerical Methods for Fluid
-  Dynamics*, ch. 4): pressure function, Newton iteration with adaptive initial
+  Dynamics*, ch. 4): pressure function with one ratio of specific heats per
+  side, $\gamma_L$ and $\gamma_R$; Newton iteration with adaptive initial
   guess, vacuum detection, sampling at $(x - x_0)/t$.
 - `quadrature`: cell averages of the exact solution.
+- `shock_reflection`: reflection of a shock at a closed end of the tube. The
+  reflected shock solves the Riemann problem between the state behind the
+  incident shock and its mirror image (same density and pressure, opposite
+  velocity). The solution of a closed tube is exact until the reflected shock
+  meets the contact discontinuity or the head of the rarefaction reaches the
+  other end.
+- `shock_tube_relation`: the classic shock-tube relation (Anderson, *Modern
+  Compressible Flow*, ch. 7), which gives the diaphragm pressure ratio
+  $p_4/p_1$ as a function of the shock Mach number $M_s$ for a driver gas (4)
+  and a driven gas (1) with their own ratios of specific heats and speeds of
+  sound, and its inverse $M_s(p_4/p_1)$ by Newton's method.
 - Command `sod1d exact`, writing the exact solution in the format of the
   numerical output.
 
@@ -113,44 +145,73 @@ Tests: star-region values of the five tests of Toro's chapter 4 (Table 4.3);
 comparison with the independent `sodshock` package and with the Python solver
 of `scripts/`, with reference data and their provenance stored in
 `test/data/`; Galilean invariance (adding a uniform velocity $U$ to both
-states shifts the solution by $U t$ and adds $U$ to the velocity).
+states shifts the solution by $U t$ and adds $U$ to the velocity); the
+Rankine-Hugoniot conditions across every shock and the isentropic relations
+across every rarefaction hold to round-off, also with $\gamma_L \neq \gamma_R$;
+the pressure ratio across the reflected shock, for an incident shock moving
+into gas at rest, against its closed form; $M_s(p_4/p_1)$ against the shock
+speed of the corresponding Riemann problem, for one gas and for helium driving
+air.
 
-### Phase 4: first complete solver (first order)
+### Phase 4: first complete solver (first order), open and closed tubes
 
 - `mesh` (uniform, or non-uniform from a given stretching function), `state`
-  (ghost cells), `boundary` (Dirichlet, transmissive, reflective, periodic).
+  (ghost cells), `boundary` (Dirichlet, transmissive, reflective wall,
+  periodic).
 - `initial_conditions`: Riemann problem with volume fractions in the cell
   containing $x_0$ (so that the initial data are differentiable with respect to
   $x_0$), Woodward-Colella blast wave, Shu-Osher, smooth density wave.
-- `spatial_operator` with constant reconstruction and the Rusanov flux.
+- Closed tube: Sod's problem between two walls, run past the reflections of the
+  waves at the ends.
+- `spatial_operator` with constant reconstruction and the Rusanov flux, written
+  for states with $m$ components.
 - `time_step_control`: adaptive CFL or prescribed $\Delta t^n$; the last step
   lands exactly on the final time. Forward Euler.
-- `diagnostics` (norms weighted by $\Delta x_j$, conservation, positivity),
-  `io_csv`, `metadata`, `checkpoint` (also used to restart a run), `logger`,
-  `timer`, `simulation`, and the command `sod1d run`.
+- `diagnostics` (norms weighted by $\Delta x_j$, errors against the exact
+  solution when there is one, conservation, positivity), `timer` (wall-clock
+  and CPU time of the run and of its main parts), `io_csv`, `metadata` (case,
+  scheme, errors and times in JSON), `checkpoint` (also used to restart a run),
+  `logger`, `simulation`, and the command `sod1d run`.
 
 Tests: conservation of mass, momentum and energy to round-off with periodic
-and reflective boundaries; mirror symmetry; on Sod's problem, $L^1$ convergence
-rates close to 1/2 for $\rho$ and close to 1 for $p$ and $u$; a restarted run
-reproduces the continuous run bit for bit.
+boundaries; with walls, mass and energy conserved to round-off and momentum
+changed only by the pressure forces on the walls; mirror symmetry; on Sod's
+problem, $L^1$ convergence rates close to 1/2 for $\rho$ and close to 1 for
+$p$ and $u$; the closed tube against the exact solution of phase 3 until the
+reflected shock meets the contact (at $t \approx 0.4068$ for Sod's problem on
+$[0, 1]$); a restarted run reproduces the continuous run bit for bit.
 
-### Phase 5: post-processing
+### Phase 5: post-processing and solution metrics
 
 - Python package `sod1d_post`: reading of CSV and JSON; styles `paper` (no
   title, one- or two-column width, vector PDF) and `report` (with title); text
   rendered with LaTeX; labels in English or Portuguese; restrained palette.
 - Figures: numerical against exact profiles, comparison of schemes, zoom on the
   contact and the shock, log-log convergence with reference slopes, $x$-$t$
-  diagram, conservation history.
-- LaTeX tables (booktabs) of errors and rates; one command regenerates every
-  figure and table.
+  diagram (with the reflections in a closed tube), conservation history.
+- Metrics of a solution: positions of the shock and of the contact, and their
+  widths in cells; growth of the contact width in time; overshoots and
+  undershoots at the discontinuities; entropy error and wall heating (the
+  spurious rise of internal energy, with a density undershoot, at a wall or at
+  a contact).
+- Work-precision diagrams: error against CPU time, from the times recorded by
+  the solver.
+- LaTeX tables (booktabs) of errors, rates and metrics; one command regenerates
+  every figure and table.
 
-Tests: pytest.
+Tests: pytest; the metrics are checked on synthetic profiles of known position
+and width.
 
 ### Phase 6: numerical fluxes
 
+- Godunov's flux (Godunov, *Mat. Sb.* 47, 1959), from the exact Riemann solver
+  of phase 3; it is not differentiable and serves as the reference flux of the
+  comparisons.
 - HLL in branch-free form, HLLC, Roe with Harten's entropy fix, Steger-Warming,
   van Leer, AUSM+; each flux is flagged as differentiable or not.
+- Wave-speed estimates of HLL and HLLC under which the first-order scheme
+  preserves the positivity of density and pressure (Einfeldt, Munz, Roe and
+  Sjögreen, *J. Comput. Phys.* 92, 1991).
 - Smoothing parameter $\varepsilon$ defined per wave field.
 - Jacobians $\partial \hat{𝐅} / \partial 𝐪_L$ and
   $\partial \hat{𝐅} / \partial 𝐪_R$: analytic for Rusanov, HLL,
@@ -159,29 +220,47 @@ Tests: pytest.
 
 Tests: consistency $\hat{𝐅}(𝐪, 𝐪) = 𝐅(𝐪)$;
 upwinding in supersonic flow with $\varepsilon = 0$; Jacobians against finite
-differences; isolated stationary contact (exact for Roe and HLLC with
-$\varepsilon = 0$; the diffusion introduced by $\varepsilon > 0$ is measured);
-Toro's numerical tests 1 to 5 with every flux (Toro, chapter 6; there, test 1
-is a modified Sod problem whose rarefaction contains a sonic point).
+differences; isolated stationary contact (exact for Godunov, and for Roe and
+HLLC with $\varepsilon = 0$; the diffusion introduced by $\varepsilon > 0$ is
+measured); Toro's numerical tests 1 to 5 with every flux (Toro, chapter 6;
+there, test 1 is a modified Sod problem whose rarefaction contains a sonic
+point); on Toro's test 2 (two strong rarefactions, close to vacuum), density
+and pressure stay positive with Godunov, HLL and HLLC, and the failures of the
+other fluxes are documented.
 
-### Phase 7: second order
+### Phase 7: second order and positivity preservation
 
 - `limiters`: van Albada (default, smooth), minmod, MC, superbee, van Leer.
 - `reconstruction`: MUSCL in conservative, primitive (default) or
   characteristic variables, valid for variable $\Delta x_j$.
-- Positivity check of the reconstructed states: fall back to first order in the
-  exploratory mode, stop in the differentiable mode.
-- SSP-RK2 and SSP-RK3.
+- `positivity`: positivity-preserving limiter (Perthame and Shu, *Numer.
+  Math.* 73, 1996; Zhang and Shu, *J. Comput. Phys.* 229, 2010). The slope of
+  each cell is scaled toward the cell average so that the reconstructed states
+  keep density and pressure above small thresholds; with a time step under
+  which the first-order scheme preserves positivity, the cell averages stay
+  admissible. In the differentiable mode the scaling factor uses the smooth
+  minimum, which never exceeds the minimum and therefore never weakens the
+  limiting.
+- Loss of positivity of a cell average, possible only if that time-step
+  condition is violated: the step is repeated with half the time step in the
+  exploratory mode, and the run stops in the differentiable mode.
+- SSP-RK2 and SSP-RK3, convex combinations of forward Euler steps, which keep
+  the positivity of each step.
 
 Tests: exact reconstruction of linear data, also on non-uniform meshes;
-smooth wave with order close to 2 in $L^1$; convergence rates on Riemann
-problems; total variation in time (the van Albada limiter is not strictly TVD
-in this scheme).
+smooth wave with order close to 2 in $L^1$, with and without the positivity
+limiter; convergence rates on Riemann problems; total variation in time (the
+van Albada limiter is not strictly TVD in this scheme); Leblanc's shock tube
+($\gamma = 5/3$ on $[0, 9]$, $x_0 = 3$, final time 6, left and right states
+$[\rho, u, p] = [1,\ 0,\ (\gamma - 1) 10^{-1}]$ and
+$[10^{-3},\ 0,\ (\gamma - 1) 10^{-10}]$, as in Guermond, Nazarov, Popov and
+Tomas, *SIAM J. Sci. Comput.* 40, 2018) and Toro's test 2 run to the final
+time with positive density and pressure.
 
 ### Phase 8: implicit time integration
 
 - $\theta$-method solved by Newton's method:
-  $𝐑(𝐐^{n+1}, 𝐐^n) = 𝐐^{n+1} - 𝐐^n - \Delta t^n [\theta \mathcal L_{𝛍}(𝐐^{n+1}) + (1 - \theta) \mathcal L_{𝛍}(𝐐^n)] = 𝟎_{ℝ^{3 \times N}}$.
+  $𝐑(𝐐^{n+1}, 𝐐^n) = 𝐐^{n+1} - 𝐐^n - \Delta t^n [\theta \mathcal L_{𝛍}(𝐐^{n+1}) + (1 - \theta) \mathcal L_{𝛍}(𝐐^n)] = 𝟎_{ℝ^{m \times N}}$.
   Its adjoint needs only $\partial 𝐑 / \partial 𝐐^{n+1}$ and
   $\partial 𝐑 / \partial 𝐐^n$. The linearized version (one Newton
   iteration per step) is a cheap option outside the differentiable mode,
@@ -189,8 +268,8 @@ in this scheme).
 - Jacobian of the residual assembled from the flux and reconstruction
   Jacobians, or by finite differences with coloring (5 colors for MUSCL, since
   the residual of cell $i$ depends only on cells $i-2, \dots, i+2$).
-- `block_banded`: block LU (3 x 3 blocks) for banded block matrices of variable
-  bandwidth.
+- `block_banded`: block LU ($m \times m$ blocks) for banded block matrices of
+  variable bandwidth.
 
 Tests: quadratic convergence of Newton's method; second order in time for
 $\theta = 1/2$; agreement with the explicit solution for small $\Delta t$;
@@ -207,25 +286,63 @@ stability on Sod's problem with CFL > 1; block LU against a dense solve.
   imitates its mesh, fixed time step and final time; the difference must be
   at round-off level.
 
-### Phase 10: verification campaign, documentation, v1.0.0
+### Phase 10: two gases
 
-- Every case with every scheme on meshes $N, 2N, \dots, 2^k N$: Sod, the
-  CC-299 cases (pressure ratios 5 to 100), Lax, Toro 1 to 5, stationary
-  contact, Woodward-Colella, Shu-Osher, smooth wave. Fine-mesh reference
-  solutions for Woodward-Colella and Shu-Osher, stored with their provenance.
+- Model with $m = 4$: the Euler equations and a fourth equation that
+  identifies the gas, each gas with its own ratio of specific heats. Two
+  formulations:
+  - conservative: the partial density $\rho Y$ of the first gas, with the
+    ratio of specific heats of the mixture computed from the mass fraction
+    $Y$; it produces spurious pressure oscillations at the interface between
+    the gases, which are measured;
+  - quasi-conservative ($\gamma$-model; Abgrall, *J. Comput. Phys.* 125, 1996;
+    Shyue, *J. Comput. Phys.* 142, 1998): transport of $1/(\gamma - 1)$ in
+    non-conservative form, discretized consistently with the energy equation,
+    so that uniform pressure and velocity stay uniform across the interface.
+- Kernels of the two-gas model (equation of state, flux, eigensystem, wave
+  speeds); the fluxes of phase 6 that extend to it (Godunov with
+  $\gamma_L \neq \gamma_R$, Rusanov, HLL, HLLC), the reconstruction and the
+  positivity limiter of phase 7; mesh, boundaries, time integration and output
+  are reused.
+- Cases: an interface between two gases advected at uniform pressure and
+  velocity, a helium-air shock tube, a shock-interface interaction, and the
+  shock-tube relation with a helium driver.
+
+Tests: the advected interface keeps pressure and velocity uniform to round-off
+with the $\gamma$-model; the helium-air shock tube against the exact solution
+with $\gamma_L \neq \gamma_R$; the shock-interface interaction against the
+exact solution of the Riemann problem formed when the shock reaches the
+interface, until the next wave interaction; with the same gas on both sides,
+the two-gas model reproduces the single-gas results to round-off.
+
+### Phase 11: verification campaign, documentation, v1.0.0
+
+- Every case with every scheme on meshes $N, 2N, \dots, 2^k N$: Sod, Lax, Toro
+  1 to 5, Leblanc, the stationary contact, Woodward-Colella, Shu-Osher, the
+  smooth wave, the closed tube and the two-gas cases. Fine-mesh reference
+  solutions for the cases without an exact solution (Woodward-Colella,
+  Shu-Osher, the closed tube after the first wave interactions), stored with
+  their provenance.
+- Shock-tube study: the shock Mach number measured from the computed shock
+  position, against the shock-tube relation of phase 3, for the pressure
+  ratios 5 to 100 of the CC-299 cases and for air and helium drivers.
+- The metrics of phase 5 for every scheme: errors and rates, widths of the
+  shock and of the contact, overshoots, entropy and wall-heating errors, and
+  work-precision diagrams.
 - `docs/`: theory notes in LaTeX (formulation, finite volumes, reconstruction,
-  fluxes, time integration, boundary conditions, exact solution, verification)
-  and API documentation generated by FORD and published on GitHub Pages.
+  fluxes, positivity, time integration, boundary conditions, exact solutions,
+  two gases, verification) and API documentation generated by FORD and
+  published on GitHub Pages.
 - Final README with installation, example, convergence table, and the Sod
   figure and animation showing the solution of sod1d against the exact one.
 - Release v1.0.0 with a DOI from Zenodo.
 
-### Phase 11 (optional): moving mesh
+### Phase 12 (optional): moving mesh
 
 Mesh redistribution by equidistribution with a fixed number of cells
 (Tang and Tang, SIAM J. Numer. Anal. 41, 2003).
 
-### Phase 12 (future): discrete adjoint
+### Phase 13 (future): discrete adjoint
 
 A separate project, with binomial checkpointing. The table below lists what
 the earlier phases prepare for it.
@@ -236,7 +353,7 @@ the earlier phases prepare for it.
 | differentiable mode validated at input | 2 |
 | $\mathcal L_{𝛍}$ as a pure function; prescribed $\Delta t^n$; volume-fraction initial data; checkpoints | 4 |
 | differentiability flags and Jacobians of the fluxes | 6 |
-| stop on loss of positivity | 7 |
+| positivity limiter with the smooth minimum; stop on loss of positivity | 7 |
 | Newton-solved $\theta$-method | 8 |
 | kernels without polymorphism | all |
 
@@ -249,5 +366,9 @@ the earlier phases prepare for it.
   scheme of formal order $n$ (limited by the contact discontinuity). These are
   reference values, not strict bounds: compressive limiters change the rate at
   the contact.
+- Positivity: on Leblanc's problem and on Toro's test 2, density and pressure
+  stay above the thresholds of the limiter at every stage of every step.
+- Two gases: an isolated interface keeps pressure and velocity uniform to
+  round-off with the $\gamma$-model.
 - Regression data are tied to the compiler and flags that produced them;
   across compilers the tolerance is relative, of order $10^{-12}$.

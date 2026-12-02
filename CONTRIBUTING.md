@@ -31,8 +31,9 @@ fpm build
 fpm test
 ```
 
-The CI runs the tests with gfortran 13 (`-std=f2018`) and gfortran 14
-(`-std=f2023`), each in the debug profile (with run-time checks and
+The CI runs the tests on Linux with gfortran 13 (`-std=f2018`) and gfortran 14
+(`-std=f2023`), and on Windows with the gfortran and fpm of MSYS2
+(`-std=f2018`), each in the debug profile (with run-time checks and
 floating-point traps) and in the release profile. To reproduce the debug runs:
 
 ```sh

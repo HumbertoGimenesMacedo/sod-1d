@@ -26,10 +26,25 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   and their status, how to run a case, verification, references with DOIs,
   how to cite (BibTeX), license and author; social preview image.
 - `docs/references.bib` with the references of the project.
+- Plan of the remaining shock-tube work in the roadmap: exact solutions with
+  one ratio of specific heats per side, shock reflection at a wall and the
+  shock-tube relation (phase 3); closed tubes (phase 4); solution metrics and
+  work-precision diagrams (phase 5); Godunov's flux (phase 6); a
+  positivity-preserving limiter and the severe problems of Leblanc and Toro
+  (phase 7); two gases (new phase 10, release v0.5.0). The later phases were
+  renumbered.
+- Windows job in the CI, with the gfortran and fpm of MSYS2.
+- References of the new phases in the README and in `docs/references.bib`.
 
 ### Changed
 
 - The original MATLAB code was moved, unchanged, to `legacy/matlab`, with a
   README describing its use and its known limitations.
+- The CI runs on pushes to `main` only; the `master` branch no longer exists.
+
+### Fixed
+
+- Roadmap: with reflective walls, momentum is not conserved (the walls exert
+  pressure forces); the test of phase 4 checks the momentum balance instead.
 
 [Unreleased]: https://github.com/HumbertoGimenesMacedo/sod-1d/compare/v0-matlab...HEAD

@@ -1,5 +1,6 @@
 % References of Sod-1D: the shock-tube problem, its exact solution, the test
-% problems and the numerical methods implemented or planned (see ROADMAP.md).
+% problems, the numerical methods and the two-gas model, implemented or planned
+% (see ROADMAP.md).
 % Every DOI was checked against the publisher or an index of the literature.
 
 % ---------------------------------------------------------------------------
@@ -51,6 +52,17 @@
   doi       = {10.1017/CBO9780511791253}
 }
 
+@book{Anderson2003,
+  author    = {Anderson, Jr., John D.},
+  title     = {Modern Compressible Flow: With Historical Perspective},
+  edition   = {3},
+  publisher = {McGraw-Hill},
+  address   = {Boston},
+  year      = {2003},
+  isbn      = {0-07-242443-5},
+  note      = {Chapter 7: unsteady wave motion, shock tubes and reflected shocks}
+}
+
 % ---------------------------------------------------------------------------
 % Test problems
 % ---------------------------------------------------------------------------
@@ -90,9 +102,36 @@
   doi     = {10.1016/0021-9991(89)90222-2}
 }
 
+@article{GuermondNazarovPopovTomas2018,
+  author  = {Guermond, Jean-Luc and Nazarov, Murtazo and Popov, Bojan and Tomas,
+             Ignacio},
+  title   = {Second-order invariant domain preserving approximation of the {E}uler
+             equations using convex limiting},
+  journal = {SIAM Journal on Scientific Computing},
+  volume  = {40},
+  number  = {5},
+  pages   = {A3211--A3239},
+  year    = {2018},
+  doi     = {10.1137/17M1149961},
+  note    = {Data and exact solution of Leblanc's shock tube}
+}
+
 % ---------------------------------------------------------------------------
 % Numerical fluxes
 % ---------------------------------------------------------------------------
+
+@article{Godunov1959,
+  author  = {Godunov, Sergei K.},
+  title   = {A difference method for numerical calculation of discontinuous
+             solutions of the equations of hydrodynamics},
+  journal = {Matematicheskii Sbornik (N.S.)},
+  volume  = {47(89)},
+  number  = {3},
+  pages   = {271--306},
+  year    = {1959},
+  url     = {https://www.mathnet.ru/eng/sm4873},
+  note    = {In Russian}
+}
 
 @article{Roe1981,
   author  = {Roe, Philip L.},
@@ -126,6 +165,16 @@
   pages   = {35--61},
   year    = {1983},
   doi     = {10.1137/1025002}
+}
+
+@article{EinfeldtMunzRoeSjogreen1991,
+  author  = {Einfeldt, B. and Munz, C.-D. and Roe, P. L. and Sj{\"o}green, B.},
+  title   = {On {G}odunov-type methods near low densities},
+  journal = {Journal of Computational Physics},
+  volume  = {92},
+  pages   = {273--295},
+  year    = {1991},
+  doi     = {10.1016/0021-9991(91)90211-3}
 }
 
 @article{ToroSpruceSpeares1994,
@@ -176,7 +225,7 @@
 }
 
 % ---------------------------------------------------------------------------
-% Reconstruction and time integration
+% Reconstruction, positivity and time integration
 % ---------------------------------------------------------------------------
 
 @article{vanLeer1979,
@@ -209,6 +258,57 @@
   pages   = {89--112},
   year    = {2001},
   doi     = {10.1137/S003614450036757X}
+}
+
+@article{PerthameShu1996,
+  author  = {Perthame, Beno{\^\i}t and Shu, Chi-Wang},
+  title   = {On positivity preserving finite volume schemes for {E}uler equations},
+  journal = {Numerische Mathematik},
+  volume  = {73},
+  number  = {1},
+  pages   = {119--130},
+  year    = {1996},
+  doi     = {10.1007/s002110050187}
+}
+
+@article{ZhangShu2010,
+  author  = {Zhang, Xiangxiong and Shu, Chi-Wang},
+  title   = {On positivity-preserving high order discontinuous {G}alerkin schemes for
+             compressible {E}uler equations on rectangular meshes},
+  journal = {Journal of Computational Physics},
+  volume  = {229},
+  number  = {23},
+  pages   = {8918--8934},
+  year    = {2010},
+  doi     = {10.1016/j.jcp.2010.08.016}
+}
+
+% ---------------------------------------------------------------------------
+% Two gases
+% ---------------------------------------------------------------------------
+
+@article{Abgrall1996,
+  author  = {Abgrall, R{\'e}mi},
+  title   = {How to prevent pressure oscillations in multicomponent flow
+             calculations: a quasi conservative approach},
+  journal = {Journal of Computational Physics},
+  volume  = {125},
+  number  = {1},
+  pages   = {150--160},
+  year    = {1996},
+  doi     = {10.1006/jcph.1996.0085}
+}
+
+@article{Shyue1998,
+  author  = {Shyue, Keh-Ming},
+  title   = {An efficient shock-capturing algorithm for compressible multicomponent
+             problems},
+  journal = {Journal of Computational Physics},
+  volume  = {142},
+  number  = {1},
+  pages   = {208--242},
+  year    = {1998},
+  doi     = {10.1006/jcph.1998.5930}
 }
 
 % ---------------------------------------------------------------------------
