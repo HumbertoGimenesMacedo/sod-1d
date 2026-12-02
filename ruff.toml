@@ -5,4 +5,4 @@ target-version = "py311"
 select = ["E", "F", "W", "I", "B", "UP"]
 
 [lint.isort]
-known-first-party = ["exact_riemann", "readme_figure", "sod1d_post"]
+known-first-party = ["exact_riemann", "gallery", "readme_figure", "readme_theme", "sod1d_post"]

@@ -52,6 +52,14 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   columns of names; figures with compared panels.
 - `docs/numerical-fluxes.md`, and the references of Rusanov and of Batten et
   al.
+- The README shows the solutions of Sod-1D against the exact ones: Sod's
+  problem in the x-t plane and in profiles (figure and animation), Sod's
+  problem and Toro's five tests, the eight fluxes on Toro's test 5, the blast
+  waves of Woodward and Colella and the problem of Shu and Osher against fine
+  meshes, and the waves of a closed tube, each in a light and a dark version
+  (`scripts/readme_figure.py`, `scripts/gallery.py`); the page is reorganized,
+  with highlights, a gallery, a table of the guides and a summary of the
+  verification.
 
 ### Changed
 

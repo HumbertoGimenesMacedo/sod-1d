@@ -9,44 +9,144 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Fortran 2018](https://img.shields.io/badge/Fortran-2018-734f96?logo=fortran&logoColor=white)](https://fortran-lang.org)
 [![Build: fpm](https://img.shields.io/badge/build-fpm-6e40c9)](https://fpm.fortran-lang.org)
+[![Python 3.11+](https://img.shields.io/badge/post--processing-Python%203.11%2B-3776ab?logo=python&logoColor=white)](python)
 [![Status: in development](https://img.shields.io/badge/status-in%20development-orange)](ROADMAP.md)
+
+[Gallery](#gallery) · [Quick start](#quick-start) · [Usage](#usage) · [Features](#features-and-roadmap) · [Verification](#verification) · [Documentation](#documentation)
 
 </div>
 
-**Sod-1D** is a finite-volume solver for the one-dimensional Euler equations of
-gas dynamics, written in modern Fortran and under active development. It is
-being built to solve shock-tube and Riemann problems, in open and closed tubes
-and with one or two gases, with Godunov's method, approximate Riemann solvers
-and flux-vector splittings, MUSCL reconstruction with positivity preservation,
-and explicit and implicit time integration, with every scheme verified against
-exact solutions and with discrete operators prepared for a future discrete
-adjoint.
+**Sod-1D** is a finite-volume solver for the one-dimensional Euler equations
+of gas dynamics, written in modern Fortran. It solves shock tubes and Riemann
+problems, in open and closed tubes, with eight numerical fluxes, from
+Godunov's exact Riemann solver to HLLC, Roe and AUSM+, and it compares every
+result with the exact solution given by its own exact Riemann solver. A Python
+package measures the shocks and contacts and draws the figures of the
+verification. Second-order reconstruction, implicit integration, two gases
+and a discrete adjoint come next, phase by phase, as the
+[roadmap](ROADMAP.md) describes.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/sod_exact_dark.gif">
-    <img alt="Sod's shock tube: density in the x-t plane and profiles of density, velocity and pressure" src="docs/figures/sod_exact_light.gif" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/sod_dark.gif">
+    <img alt="Sod's problem solved by Sod-1D against the exact solution: density in the x-t plane and profiles of density, velocity and pressure" src="docs/figures/sod_light.gif" width="100%">
   </picture>
 </p>
 
-<p align="center"><em>Exact solution of Sod's problem. Top: density in the x–t plane, with the
-rarefaction fan, the contact discontinuity and the shock. Bottom: density, velocity and pressure
-(dashed: initial state). The solution computed by Sod-1D will be shown against it as the solver
-is built.</em></p>
+<p align="center"><em>Sod's problem solved by Sod-1D (first-order scheme, HLLC flux, 200 cells)
+against the exact solution. Top: the computed density in the x–t plane, with the paths of the
+exact waves over it: the rarefaction fan (white), the contact (dashed) and the shock. Bottom:
+density, velocity and pressure; the dots are the cell averages computed by Sod-1D, the lines the
+exact solution.</em></p>
+
+## Highlights
+
+- **Exact solutions.** The exact Riemann solver of Toro [3, ch. 4], with one
+  ratio of specific heats per side, the reflection of a shock at a wall and
+  exact cell averages, checked against Toro's tables and an independent
+  package.
+- **Eight numerical fluxes.** Rusanov, HLL, HLLC, Roe with Harten's entropy
+  fix, Godunov, Steger–Warming, van Leer and AUSM+; all but Godunov's have
+  smooth versions for differentiation, and four have analytic Jacobians.
+- **A robust solver.** Uniform and sine meshes; transmissive, reflective,
+  periodic and Dirichlet boundaries; adaptive or prescribed time steps;
+  conservation to rounding error; positivity guarded at every step;
+  checkpoints with bit-for-bit restarts.
+- **Verification built in.** Every run reports its errors against the exact
+  solution; the test suites run Toro's five tests with every flux; one command
+  regenerates every figure and table of the [verification](docs/verification).
+- **Ready for a discrete adjoint.** A differentiable mode, with smooth
+  operations and prescribed steps, and pure kernels with documented
+  derivatives.
+- **Plain input, open output.** Namelist files validated in full, with every
+  problem reported at once; CSV solutions and JSON metadata.
 
 ## Contents
 
+- [Gallery](#gallery)
 - [The Sod shock-tube problem](#the-sod-shock-tube-problem)
-- [Features](#features)
-- [Getting started](#getting-started)
-- [Running a case](#running-a-case)
+- [Quick start](#quick-start)
+- [Usage](#usage)
+- [Features and roadmap](#features-and-roadmap)
 - [Verification](#verification)
+- [Documentation](#documentation)
 - [Repository layout](#repository-layout)
 - [References](#references)
 - [Citing Sod-1D](#citing-sod-1d)
 - [Contributing](#contributing)
 - [License](#license)
 - [Author](#author)
+
+## Gallery
+
+Every figure of this page is computed by Sod-1D and drawn by
+[`scripts/gallery.py`](scripts/gallery.py) and
+[`scripts/readme_figure.py`](scripts/readme_figure.py); the exact solutions
+come from [`scripts/exact_riemann.py`](scripts/exact_riemann.py), an
+implementation independent of the solver.
+
+### Riemann problems against their exact solutions
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/riemann_problems_dark.png">
+    <img alt="Density of Sod's problem and of Toro's five tests computed by Sod-1D against the exact solutions" src="docs/figures/riemann_problems_light.png" width="100%">
+  </picture>
+</p>
+
+<p align="center"><em>Density of Sod's problem and of the five tests with which Toro compares
+numerical methods [3], on 100 cells as in his book, with the HLLC flux (dots), against the exact
+solutions (lines). The first-order scheme spreads the contacts over several cells and the shocks
+over two or three; the density stays positive in the near vacuum of test 2, and the contact at
+rest of test 5 stays sharp.</em></p>
+
+### Eight numerical fluxes
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/fluxes_dark.png">
+    <img alt="The contact and the shock of Toro's test 5 computed with eight numerical fluxes against the exact solution" src="docs/figures/fluxes_light.png" width="100%">
+  </picture>
+</p>
+
+<p align="center"><em>The contact, nearly at rest at x = 0.8, and the shock of Toro's test 5,
+on 100 cells, with each flux. Top row: fluxes that carry mass through a contact at rest and
+smear it. Bottom row: Godunov, Roe, HLLC and AUSM+, which resolve a stationary contact exactly
+and keep it within a few cells. The errors of every flux in the five tests are in
+<a href="docs/numerical-fluxes.md#tests-and-results">docs/numerical-fluxes.md</a>.</em></p>
+
+### Blast waves and a shock meeting an entropy wave
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/blast_waves_dark.png">
+    <img alt="Density of the blast waves of Woodward and Colella and of the problem of Shu and Osher on 800 cells against 12 800 cells" src="docs/figures/blast_waves_light.png" width="100%">
+  </picture>
+</p>
+
+<p align="center"><em>Two problems without an exact solution, against the same scheme on 16
+times as many cells: the interacting blast waves of Woodward and Colella [7] and the shock of Shu
+and Osher [8], which turns an entropy wave into short waves behind it. On 800 cells the
+first-order scheme rounds the peaks and damps the short waves; the second-order schemes of
+phase 7 are meant for these problems.</em></p>
+
+### Waves in a closed tube
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/closed_tube_dark.png">
+    <img alt="Density in the x-t plane of Sod's problem between two walls, with the paths of the exact waves" src="docs/figures/closed_tube_light.png" width="100%">
+  </picture>
+</p>
+
+<p align="center"><em>Sod's problem between two reflecting walls, to t = 2: the computed
+density in the x–t plane, with the paths of the exact waves over it until the shock reflected at
+the right wall meets the contact, at t = 0.4068, where the exact solution ends. The waves then
+keep crossing and reflecting at the walls.</em></p>
+
+More comparisons, with every flux, the observed orders of convergence, the
+widths of shocks and contacts, conservation histories and the cost of each
+scheme, are in [`docs/verification`](docs/verification).
 
 ## The Sod shock-tube problem
 
@@ -84,45 +184,31 @@ $u^\ast \approx 0.92745$ [3, Table 4.3]. It is the standard first test of a
 solver for compressible flow: it shows whether a scheme captures the shock and
 the contact without oscillations and reproduces the rarefaction.
 
-## Features
-
-The solver is built in phases, one pull request each, following the
-[roadmap](ROADMAP.md).
-
-| Component | Contents | Status |
-|---|---|---|
-| Physical core | ideal-gas equation of state, Euler flux, Jacobian, eigenvectors, smooth operations | available (phase 1) |
-| Input | namelist input files, validation, command-line overrides, `sod1d check` | available (phase 2) |
-| Exact solutions | exact Riemann solver [3, ch. 4] with one ratio of specific heats per side, cell averages, shock reflection at a wall, shock-tube relation [5], `sod1d exact` | available (phase 3) |
-| First-order solver | uniform and sine meshes; transmissive, reflective, periodic and Dirichlet boundaries; Rusanov flux [11]; forward Euler with adaptive or prescribed steps; errors against the exact solutions, conservation and positivity diagnostics; CSV and JSON output, checkpoints and restart; `sod1d run` | available (phase 4, v0.1.0) |
-| Post-processing | Python package `sod1d_post`: figures for papers and reports in English or Portuguese, LaTeX tables; positions and widths of shocks and contacts, overshoots, entropy errors, wall heating, work–precision diagrams; one command regenerates the [verification](docs/verification) | available (phase 5) |
-| Numerical fluxes | Godunov [10], HLL [14] with the wave speeds of [15], HLLC [16, 17], Roe [12] with Harten's entropy fix [13], Steger–Warming [18], van Leer [19], AUSM+ [20], all but Godunov's differentiable with smoothing, analytic Jacobians of four of them; Toro's five tests with every flux ([docs/numerical-fluxes.md](docs/numerical-fluxes.md)) | available (phase 6) |
-| Second order | MUSCL [21], van Albada [22] and classic limiters, positivity-preserving limiter [24, 25], SSP Runge–Kutta [23] | planned (phase 7, v0.2.0) |
-| Implicit integration | θ-method solved by Newton's method, block-banded LU | planned (phase 8, v0.3.0) |
-| Classic schemes | Harten [13], Lax–Wendroff, MacCormack, Beam–Warming | planned (phase 9, v0.4.0) |
-| Two gases | gases with different ratios of specific heats, conservative and quasi-conservative formulations [26, 27] | planned (phase 10, v0.5.0) |
-| Verification and documentation | test campaign, theory notes, API documentation | planned (phase 11, v1.0.0) |
-
-## Getting started
+## Quick start
 
 Requirements:
 
 - a Fortran 2018 compiler (tested with gfortran 13 and 14 on Linux and with
   the gfortran of MSYS2 on Windows);
-- the [Fortran Package Manager](https://fpm.fortran-lang.org) (fpm) 0.12 or later;
+- the [Fortran Package Manager](https://fpm.fortran-lang.org) (fpm) 0.12 or
+  later;
 - for the post-processing and the scripts: Python 3.11 or later with numpy
   and matplotlib, and LaTeX for the text of the figures.
 
 ```sh
 git clone https://github.com/HumbertoGimenesMacedo/sod-1d.git
 cd sod-1d
-pip install fpm        # or another installation method of fpm
-fpm build
-fpm test
-fpm run -- run cases/sod.nml
+pip install fpm                      # or another installation method of fpm
+fpm build --profile release
+fpm test                             # the Fortran test suites
+fpm run -- run cases/sod.nml         # Sod's problem, results in results/sod
+pip install -e python                # the post-processing package
+python -m sod1d_post plot results/sod   # add --no-latex without LaTeX
 ```
 
-## Running a case
+## Usage
+
+### Input files
 
 A simulation is described by an input file of Fortran namelists, documented
 in [`docs/input.md`](docs/input.md). Every parameter has a default, and the
@@ -139,25 +225,40 @@ defaults are Sod's problem; [`cases/sod.nml`](cases/sod.nml) writes them out:
 &output            folder = "results/sod" /
 ```
 
-The command `check` reads and validates an input file and prints the complete
-configuration; any parameter can be changed from the command line:
+The folder [`cases/`](cases) also has Sod's problem between two walls, the
+five tests of Toro [3], the blast waves of Woodward and Colella [7], the
+problem of Shu and Osher [8], a smooth density wave and the shock tube of the
+original course project in SI units. Any parameter can be changed on the
+command line, for example the flux, among the eight of
+[`docs/numerical-fluxes.md`](docs/numerical-fluxes.md):
 
 ```sh
-fpm run -- check cases/sod.nml mesh.n_cells=800 time.cfl=0.5
+fpm run -- run cases/toro_5.nml scheme.flux=hllc mesh.n_cells=200
 ```
 
-If the input has problems, all of them are listed with the parameter, its
-value and the rule, or with the line of the file:
+### Commands
+
+| Command | What it does |
+|---|---|
+| `sod1d check case.nml` | reads and validates the input, and prints the complete configuration |
+| `sod1d exact case.nml` | writes the cell averages of the exact solution at the output times |
+| `sod1d run case.nml` | solves the case and writes the solutions, the metadata of the run and, if requested, checkpoints |
+| `sod1d run case.nml --restart folder/checkpoint.bin` | continues a run from a checkpoint, bit for bit |
+
+With fpm, each command is written `fpm run -- <command> ...`. If the input
+has problems, all of them are listed with the parameter, its value and the
+rule, or with the line of the file:
 
 ```text
 sod1d: case.nml: line 1: unknown group &phyiscs; the groups are &physics, &mesh, &initial_condition, &boundary, &scheme, &time, &output
 sod1d: case.nml: time.cfl = 1.5: must lie in (0, 1.0] for this integrator and reconstruction
 ```
 
-The command `exact` writes the cell averages of the exact solution on the mesh
-of the case, at the output times, to `exact_0000.csv`, `exact_0001.csv`, ... in
-the results folder. With reflective boundaries the shock reflects at the wall,
-and the solution is exact until the reflected shock meets the contact:
+<details>
+<summary>The output of <code>exact</code> and <code>run</code></summary>
+
+With reflective boundaries the shock reflects at the wall, and the exact
+solution holds until the reflected shock meets the contact:
 
 ```sh
 fpm run -- exact cases/sod.nml boundary.left=reflective boundary.right=reflective time.t_final=0.4
@@ -175,11 +276,10 @@ wrote results/sod/exact_0000.csv (t = 0.0, 400 cells)
 wrote results/sod/exact_0001.csv (t = 0.4, 400 cells)
 ```
 
-The command `run` solves the case and writes, in the results folder, the
-solution at the output times (`solution_0000.csv`, ...), the metadata of the
-run (`run.json`: configuration, errors against the exact solution,
-conservation, positivity and timings) and, if requested, checkpoints from
-which the run continues with `--restart`; [`docs/output.md`](docs/output.md)
+A run writes, in the results folder, the solution at the output times
+(`solution_0000.csv`, ...), the metadata of the run (`run.json`:
+configuration, errors against the exact solution, conservation, positivity
+and timings) and, if requested, checkpoints; [`docs/output.md`](docs/output.md)
 describes them:
 
 ```sh
@@ -194,66 +294,84 @@ step 200  t = 0.184863 (92.43%)  dt = 0.000912427  CFL = 0.8  min rho = 0.125  m
 completed: 217 steps, t = 0.2, 0.0239 s; results in results/sod
 ```
 
-The folder [`cases/`](cases) also has Sod's problem between two walls, the
-blast waves of Woodward and Colella [7], the problem of Shu and Osher [8], a
-smooth density wave, the five tests of Toro [3] and the shock tube of the
-original course project in SI units. The flux is chosen in `&scheme` or on
-the command line, among the eight of
-[`docs/numerical-fluxes.md`](docs/numerical-fluxes.md):
+</details>
 
-```sh
-fpm run -- run cases/toro_5.nml scheme.flux=hllc
-```
-
-The later phases add reconstructions, limiters and integrators to the same
-input.
+### Post-processing
 
 The Python package [`sod1d_post`](python), described in
-[`docs/post-processing.md`](docs/post-processing.md), reads these results,
-measures the discontinuities and draws figures for papers and reports:
+[`docs/post-processing.md`](docs/post-processing.md), reads the results,
+measures the discontinuities and draws figures for papers and reports, in
+English or Portuguese:
 
 ```sh
-pip install -e python
 python -m sod1d_post metrics results/sod     # errors, conservation, shock and contact
 python -m sod1d_post plot results/sod        # profiles against the exact solution
 python -m sod1d_post regenerate              # every figure and table of docs/verification
 ```
 
-The same exact solution, as point values, is computed by the Python script
-`scripts/exact_riemann.py`, on which the figures of this page are based:
+The figures of this page are reproduced by `python scripts/readme_figure.py`
+and `python scripts/gallery.py`, the banner by `python scripts/banner.py`
+(see [`scripts/README.md`](scripts/README.md)).
 
-```sh
-python scripts/exact_riemann.py --left 1 0 1 --right 0.125 0 0.1 --time 0.2 --output sod_exact.csv
-```
+## Features and roadmap
 
-The figures are reproduced by `python scripts/readme_figure.py` and
-`python scripts/banner.py`.
+The solver is built in phases, one pull request each, following the
+[roadmap](ROADMAP.md).
+
+| Component | Contents | Status |
+|---|---|---|
+| Physical core | ideal-gas equation of state, Euler flux, Jacobian, eigenvectors, smooth operations | ✅ phase 1 |
+| Input | namelist input files, validation, command-line overrides, `sod1d check` | ✅ phase 2 |
+| Exact solutions | exact Riemann solver [3, ch. 4] with one ratio of specific heats per side, cell averages, shock reflection at a wall, shock-tube relation [5], `sod1d exact` | ✅ phase 3 |
+| First-order solver | uniform and sine meshes; transmissive, reflective, periodic and Dirichlet boundaries; Rusanov flux [11]; forward Euler with adaptive or prescribed steps; errors against the exact solutions, conservation and positivity diagnostics; CSV and JSON output, checkpoints and restart; `sod1d run` | ✅ phase 4, v0.1.0 |
+| Post-processing | Python package `sod1d_post`: figures for papers and reports, LaTeX tables; positions and widths of shocks and contacts, overshoots, entropy errors, wall heating, work–precision diagrams; one command regenerates the [verification](docs/verification) | ✅ phase 5 |
+| Numerical fluxes | Godunov [10], HLL [14] with the wave speeds of [15], HLLC [16, 17], Roe [12] with Harten's entropy fix [13], Steger–Warming [18], van Leer [19], AUSM+ [20], all but Godunov's differentiable with smoothing, analytic Jacobians of four of them; Toro's five tests with every flux ([docs/numerical-fluxes.md](docs/numerical-fluxes.md)) | ✅ phase 6 |
+| Second order | MUSCL [21], van Albada [22] and classic limiters, positivity-preserving limiter [24, 25], SSP Runge–Kutta [23] | 🔜 phase 7, v0.2.0 |
+| Implicit integration | θ-method solved by Newton's method, block-banded LU | phase 8, v0.3.0 |
+| Classic schemes | Harten [13], Lax–Wendroff, MacCormack, Beam–Warming | phase 9, v0.4.0 |
+| Two gases | gases with different ratios of specific heats, conservative and quasi-conservative formulations [26, 27] | phase 10, v0.5.0 |
+| Verification and documentation | test campaign, theory notes, API documentation | phase 11, v1.0.0 |
 
 ## Verification
 
-The exact solution itself is checked against the star regions tabulated by
-Toro [3, Table 4.3] and, for Leblanc's problem, by Guermond et al. [9], against
-the independent package sodshock, against the jump conditions across every
-wave, also with two gases, and against the closed forms of the shock-tube
-relations [5].
+Every run compares its solution with the exact one when the problem has one,
+and records the conservation of mass, momentum and energy and the positivity
+of density and pressure in its metadata. The exact solver itself is checked
+against the star regions tabulated by Toro [3, Table 4.3] and, for Leblanc's
+problem, by Guermond et al. [9], against the independent package sodshock,
+against the jump conditions across every wave, also with two gases, and
+against the closed forms of the shock-tube relations [5].
 
-The figures and tables of the current schemes are in
+| Check | Result |
+|---|---|
+| Conservation, closed tube to t = 2 and periodic density wave | defect below 2.3·10⁻¹⁴ at every snapshot |
+| Sod's problem, Rusanov flux, 800 → 1600 cells | observed orders in L¹: ρ 0.63, u 0.76, p 0.78, between the ½ set by the contact and the 1 set by the shock |
+| Smooth density wave | observed order rising to 0.97 |
+| Toro's five tests, every flux | every run ends, but Roe's in test 2 (negative pressure, as for any linearized flux); no flux is less accurate than Rusanov's |
+| Stationary contact | exact for Godunov, Roe, HLLC and AUSM+ |
+| Test suites | Fortran (test-drive) with gfortran 13 and 14 on Linux and Windows, debug and release; Python (pytest), run with the solver |
+
+The figures and tables behind these numbers are in
 [`docs/verification`](docs/verification), regenerated by one command of the
-post-processing package.
+post-processing package. The campaign of phase 11 adds Lax's problem [2], the
+tests of Liska and Wendroff [6], Leblanc's shock tube [9], shock tubes with two
+gases [26, 27] and the pressure ratios 5 to 100 of the original course project;
+the criteria (norms, expected rates, conservation, positivity) are listed in
+the [roadmap](ROADMAP.md#verification-criteria).
 
-Every scheme is tested against exact or reference solutions on the classic
-problems of the literature: Sod's problem [1], Lax's problem [2], the tests of
-Toro [3, chs. 4 and 6] and of Liska and Wendroff [6], an isolated stationary
-contact, the Woodward–Colella blast wave [7], the Shu–Osher problem [8],
-Leblanc's shock tube [9], a smooth density wave for the order of accuracy, a
-closed tube with the reflections of the waves at its ends, shock tubes with two
-gases [26, 27], and the pressure ratios 5 to 100 of the original course
-project, whose shock Mach numbers are compared with the shock-tube
-relation [5]. Besides errors and convergence rates, the comparisons measure the
-widths of the shock and of the contact, overshoots, entropy errors and the cost
-of each scheme (error against CPU time). The criteria (norms, expected
-convergence rates, conservation, positivity) are listed in the
-[roadmap](ROADMAP.md#verification-criteria).
+## Documentation
+
+| Guide | Contents |
+|---|---|
+| [`docs/input.md`](docs/input.md) | input files, every parameter, validation, units, the differentiable mode |
+| [`docs/output.md`](docs/output.md) | solutions, run metadata, checkpoints and restart |
+| [`docs/numerical-fluxes.md`](docs/numerical-fluxes.md) | the eight fluxes, smoothing, Jacobians, results on Toro's tests |
+| [`docs/post-processing.md`](docs/post-processing.md) | the Python package: metrics, figures, tables, the regeneration |
+| [`docs/verification`](docs/verification) | figures and tables of the current schemes |
+| [`ROADMAP.md`](ROADMAP.md) | the phases, their decisions and the verification criteria |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | workflow, conventions of the code, tests and documentation |
+| [`CHANGELOG.md`](CHANGELOG.md) | the changes of each version |
+| [`scripts/README.md`](scripts/README.md) | the exact Riemann solver in Python and the figures of this page |
 
 ## Repository layout
 
@@ -275,6 +393,9 @@ legacy/    the original MATLAB code (CC-299, 2023)
 ```
 
 ## References
+
+<details>
+<summary>The 27 works cited on this page</summary>
 
 The shock-tube problem and its exact solution:
 
@@ -318,6 +439,8 @@ Two gases:
 [`docs/references.bib`](docs/references.bib) holds these and the other works
 cited in the roadmap, in BibTeX format.
 
+</details>
+
 ## Citing Sod-1D
 
 If you use Sod-1D in your work, please cite it, together with the original
@@ -325,6 +448,9 @@ works of the methods you use. The "Cite this repository" button of GitHub,
 generated from [CITATION.cff](CITATION.cff), gives the citation in APA and
 BibTeX. In LaTeX, add one of the entries below to your `.bib` file and cite it
 with `\cite{Macedo_Sod1D}`.
+
+<details>
+<summary>BibLaTeX and BibTeX entries</summary>
 
 With biblatex:
 
@@ -349,6 +475,8 @@ With BibTeX:
 }
 ```
 
+</details>
+
 From release v1.0.0 the citation will also carry a DOI from Zenodo.
 
 ## Contributing
@@ -361,7 +489,6 @@ Questions, bug reports and suggestions are welcome as
 ## License
 
 Sod-1D is free software, distributed under the [MIT License](LICENSE).
-
 Copyright © 2023–2026 Humberto Gimenes Macedo.
 
 In short, the license allows anyone to use, copy, modify, merge, publish,
