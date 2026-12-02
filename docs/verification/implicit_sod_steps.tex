@@ -1,0 +1,12 @@
+\begin{tabular}{lrrrrrrrr}
+\toprule
+integrator & steps & Newton per step & most & halvings & $\|e_\rho\|_1$ & $\|e_u\|_1$ & $\|e_p\|_1$ & CPU (s) \\
+\midrule
+forward Euler, CFL 0.8 & $217$ & --- & --- & $0$ & $1.02 \times 10^{-2}$ & $1.24 \times 10^{-2}$ & $7.36 \times 10^{-3}$ & $8.54 \times 10^{-3}$ \\
+backward Euler, CFL 1 & $171$ & $3.01$ & $4$ & $0$ & $1.38 \times 10^{-2}$ & $2.31 \times 10^{-2}$ & $1.14 \times 10^{-2}$ & $1.10 \times 10^{-1}$ \\
+backward Euler, CFL 2 & $85$ & $3.01$ & $4$ & $0$ & $1.57 \times 10^{-2}$ & $2.89 \times 10^{-2}$ & $1.35 \times 10^{-2}$ & $5.91 \times 10^{-2}$ \\
+backward Euler, CFL 5 & $33$ & $3.12$ & $5$ & $0$ & $2.09 \times 10^{-2}$ & $4.53 \times 10^{-2}$ & $1.95 \times 10^{-2}$ & $2.46 \times 10^{-2}$ \\
+backward Euler, CFL 10 & $16$ & $3.44$ & $5$ & $0$ & $2.80 \times 10^{-2}$ & $6.88 \times 10^{-2}$ & $2.81 \times 10^{-2}$ & $1.47 \times 10^{-2}$ \\
+backward Euler, CFL 20 & $8$ & $4.00$ & $5$ & $0$ & $3.86 \times 10^{-2}$ & $1.05 \times 10^{-1}$ & $4.17 \times 10^{-2}$ & $9.37 \times 10^{-3}$ \\
+\bottomrule
+\end{tabular}
