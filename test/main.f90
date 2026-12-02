@@ -3,6 +3,9 @@ program tester
     use, intrinsic :: iso_fortran_env, only: error_unit
     use testdrive, only: run_testsuite, new_testsuite, testsuite_type
     use test_version, only: collect_version
+    use test_smooth_ops, only: collect_smooth_ops
+    use test_eos_ideal_gas, only: collect_eos_ideal_gas
+    use test_euler_physics, only: collect_euler_physics
     implicit none(type, external)
 
     type(testsuite_type), allocatable :: testsuites(:)
@@ -12,7 +15,10 @@ program tester
     stat = 0
 
     testsuites = [ &
-                 new_testsuite("version", collect_version) &
+                 new_testsuite("version", collect_version), &
+                 new_testsuite("smooth_ops", collect_smooth_ops), &
+                 new_testsuite("eos_ideal_gas", collect_eos_ideal_gas), &
+                 new_testsuite("euler_physics", collect_euler_physics) &
                  ]
 
     do suite = 1, size(testsuites)
