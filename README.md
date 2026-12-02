@@ -92,7 +92,7 @@ The solver is built in phases, one pull request each, following the
 | Component | Contents | Status |
 |---|---|---|
 | Physical core | ideal-gas equation of state, Euler flux, Jacobian, eigenvectors, smooth operations | available (phase 1) |
-| Input | namelist input files, validation, command-line overrides | planned (phase 2) |
+| Input | namelist input files, validation, command-line overrides, `sod1d check` | available (phase 2) |
 | Exact solutions | exact Riemann solver [3, ch. 4] with one ratio of specific heats per side, cell averages, shock reflection at a wall, shock-tube relation [5] | Python Riemann solver available; Fortran planned (phase 3) |
 | First-order solver | mesh, open and closed tubes, Rusanov flux, forward Euler, output, timers | planned (phase 4, v0.1.0) |
 | Post-processing | figures for papers and reports, LaTeX tables; widths of shocks and contacts, overshoots, entropy errors, work–precision diagrams | planned (phase 5) |
@@ -119,14 +119,47 @@ cd sod-1d
 pip install fpm        # or another installation method of fpm
 fpm build
 fpm test
-fpm run -- --version
+fpm run -- check cases/sod.nml
 ```
 
 ## Running a case
 
-**Today.** The numerical solver is being written; the first release (v0.1.0)
-computes the first numerical solutions. The exact solution of any Riemann
-problem can already be computed with the Python script:
+A simulation is described by an input file of Fortran namelists, documented
+in [`docs/input.md`](docs/input.md). Every parameter has a default, and the
+defaults are Sod's problem; [`cases/sod.nml`](cases/sod.nml) writes them out:
+
+```fortran
+&physics           gamma = 1.4 /
+&mesh              x_min = 0.0, x_max = 1.0, n_cells = 400 /
+&initial_condition problem = "riemann", x0 = 0.5,
+                   left = 1.0, 0.0, 1.0, right = 0.125, 0.0, 0.1 /
+&boundary          left = "transmissive", right = "transmissive" /
+&scheme            flux = "rusanov", reconstruction = "constant" /
+&time              integrator = "forward_euler", cfl = 0.8, t_final = 0.2 /
+&output            folder = "results/sod" /
+```
+
+The command `check` reads and validates an input file and prints the complete
+configuration; any parameter can be changed from the command line:
+
+```sh
+fpm run -- check cases/sod.nml mesh.n_cells=800 time.cfl=0.5
+```
+
+If the input has problems, all of them are listed with the parameter, its
+value and the rule, or with the line of the file:
+
+```text
+sod1d: case.nml: line 1: unknown group &phyiscs; the groups are &physics, &mesh, &initial_condition, &boundary, &scheme, &time, &output
+sod1d: case.nml: time.cfl = 1.5: must lie in (0, 1.0] for this integrator and reconstruction
+```
+
+The first release (v0.1.0) runs the simulation with
+`fpm run -- run cases/sod.nml`; the later phases add fluxes, reconstructions,
+limiters and integrators to the same input.
+
+Meanwhile, the exact solution of any Riemann problem is computed with the
+Python script:
 
 ```sh
 python scripts/exact_riemann.py --left 1 0 1 --right 0.125 0 0.1 --time 0.2 --output sod_exact.csv
@@ -145,26 +178,6 @@ time, the ratio of specific heats, the position of the discontinuity, the
 interval and the number of cells (`--help` lists them). The figures of this
 page are reproduced by `python scripts/readme_figure.py` and
 `python scripts/banner.py`.
-
-**From v0.1.0.** A simulation is described by an input file and run with
-`sod1d run`. The interface below is the one planned in the roadmap; details may
-change while phases 2 to 5 are developed.
-
-```fortran
-! cases/sod.nml
-&physics           gamma = 1.4 /
-&mesh              x_min = 0.0, x_max = 1.0, n_cells = 400 /
-&initial_condition problem = "riemann", x0 = 0.5,
-                   left = 1.0, 0.0, 1.0, right = 0.125, 0.0, 0.1 /
-&boundary          left = "transmissive", right = "transmissive" /
-&scheme            flux = "hllc", reconstruction = "muscl", limiter = "van_albada" /
-&time              integrator = "ssp_rk3", cfl = 0.8, t_final = 0.2 /
-&output            folder = "results/sod" /
-```
-
-```sh
-fpm run -- run cases/sod.nml
-```
 
 ## Verification
 
@@ -186,8 +199,11 @@ convergence rates, conservation, positivity) are listed in the
 
 ```
 app/       command-line program
-src/       modules of the solver (base/: kinds, version, smooth operations;
-           physics/: equation of state, flux and eigensystem)
+src/       modules of the solver: base/ (kinds, strings, messages, units,
+           smooth operations), physics/ (equation of state, flux and
+           eigensystem), config/ (configuration and validation), io/ (input
+           files)
+cases/     example input files
 test/      test suites (test-drive)
 scripts/   exact Riemann solver in Python and the scripts of the figures
 docs/      documentation, figures and the bibliography (references.bib)
