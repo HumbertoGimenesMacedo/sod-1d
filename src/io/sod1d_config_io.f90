@@ -137,6 +137,7 @@ contains
             call write_text(unit, "flux", scheme%flux)
             call write_text(unit, "reconstruction", scheme%reconstruction)
             call write_real(unit, "smoothing", scheme%smoothing)
+            call write_real(unit, "entropy_fix", scheme%entropy_fix)
             write (unit, '(a)') "/"
         end associate
         associate (time => config%time)
@@ -585,8 +586,8 @@ contains
         character(len=*), parameter :: text_variables(*) = [character(len=14) :: &
                                                             "mode", "flux", "reconstruction"]
         character(len=name_len) :: mode, flux, reconstruction
-        real(wp) :: smoothing
-        namelist /scheme/ mode, flux, reconstruction, smoothing
+        real(wp) :: smoothing, entropy_fix
+        namelist /scheme/ mode, flux, reconstruction, smoothing, entropy_fix
         character(len=msg_len) :: msg
         character(len=:), allocatable :: record
         integer :: stat, k
@@ -595,6 +596,7 @@ contains
         flux = values%flux
         reconstruction = values%reconstruction
         smoothing = values%smoothing
+        entropy_fix = values%entropy_fix
 
         if (in_file) then
             rewind (unit)
@@ -611,6 +613,7 @@ contains
         values%flux = normalized(flux)
         values%reconstruction = normalized(reconstruction)
         values%smoothing = smoothing
+        values%entropy_fix = entropy_fix
     end subroutine read_scheme
 
     !> Reads the group &time and applies its assignments.
