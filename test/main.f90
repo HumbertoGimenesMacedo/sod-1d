@@ -22,6 +22,7 @@ program tester
     use test_numerical_flux, only: collect_numerical_flux
     use test_spatial_operator, only: collect_spatial_operator
     use test_diagnostics, only: collect_diagnostics
+    use test_output, only: collect_output
     implicit none(type, external)
 
     type(testsuite_type), allocatable :: testsuites(:)
@@ -50,7 +51,8 @@ program tester
                  new_testsuite("initial_conditions", collect_initial_conditions), &
                  new_testsuite("numerical_flux", collect_numerical_flux), &
                  new_testsuite("spatial_operator", collect_spatial_operator), &
-                 new_testsuite("diagnostics", collect_diagnostics) &
+                 new_testsuite("diagnostics", collect_diagnostics), &
+                 new_testsuite("output", collect_output) &
                  ]
 
     do suite = 1, size(testsuites)
