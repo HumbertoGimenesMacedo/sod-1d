@@ -3,7 +3,9 @@
 GitHub shows the light or the dark version of a figure according to the theme
 of the reader, so every figure of the README is drawn twice, with the colors
 of each theme: the exact solution in the color of the lines, the solution of
-Sod-1D in the accent color, densities in the x-t plane in shades of blue.
+Sod-1D in the accent color (and, when the first order is compared with the
+second, the first order in gray), densities in the x-t plane in shades of
+blue.
 """
 
 import sys
@@ -21,6 +23,7 @@ THEMES = {
         "line": "#08306b",
         "initial": "#8c959f",
         "accent": "#c0392b",
+        "first": "#6e7781",
         "fan": "#ffffff",
     },
     "dark": {
@@ -30,6 +33,7 @@ THEMES = {
         "line": "#9ecae1",
         "initial": "#8b949e",
         "accent": "#ff7b72",
+        "first": "#8b949e",
         "fan": "#ffffff",
     },
 }

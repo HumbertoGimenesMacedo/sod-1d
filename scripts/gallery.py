@@ -1,17 +1,24 @@
 """Gallery of the README: problems of the literature solved by Sod-1D.
 
-Runs sod1d with the first-order scheme, with the HLLC flux unless the figure
-compares the fluxes, and draws, each in a light and a dark version (GitHub
-shows the one that matches the theme of the reader):
+Runs sod1d with the HLLC flux unless the figure compares the fluxes, at
+first order (forward Euler) unless it compares the orders, and draws, each in
+a light and a dark version (GitHub shows the one that matches the theme of
+the reader):
 
     riemann_problems_*.png   density of Sod's problem and of Toro's five tests
                              on 100 cells, against the exact solution
     fluxes_*.png             the contact and the shock of Toro's test 5 with
                              each of the eight fluxes, against the exact
                              solution
+    second_order_*.png       first and second order (MUSCL, SSP-RK3): the
+                             contact and the shock of Sod's problem, the
+                             convergence on the density wave, and the density
+                             and the pressure of Leblanc's shock tube, against
+                             the exact solutions
     blast_waves_*.png        density of the blast waves of Woodward and
                              Colella and of the problem of Shu and Osher on
-                             800 cells, against 12 800 cells
+                             800 cells at first and second order, against the
+                             second order on 6400 cells
     closed_tube_*.png        density of Sod's problem between two walls in the
                              x-t plane, with the paths of the exact waves
                              until the reflected shock meets the contact
@@ -39,6 +46,21 @@ from readme_theme import COLORMAP, THEMES, grid, set_style, solver
 
 FLUX = "hllc"
 
+#: The second-order scheme: MUSCL in primitive variables with the van Albada
+#: and positivity limiters, the HLLC flux and SSP-RK3; and the first-order one.
+SECOND_ORDER = (
+    "scheme.reconstruction=muscl",
+    "scheme.flux=hllc",
+    "time.integrator=ssp_rk3",
+    "time.cfl=0.45",
+)
+FIRST_ORDER = (
+    "scheme.reconstruction=constant",
+    "scheme.flux=hllc",
+    "time.integrator=forward_euler",
+)
+ORDER_LABELS = ("first order: HLLC, forward Euler", "second order: MUSCL, HLLC, SSP-RK3")
+
 #: The Riemann problems of the first figure: case and title.
 RIEMANN_PROBLEMS = [
     ("sod.nml", "Sod's problem"),
@@ -50,7 +72,10 @@ RIEMANN_PROBLEMS = [
 ]
 RIEMANN_CELLS = 100
 PROFILE_CELLS = 800
-REFERENCE_CELLS = 12800
+REFERENCE_CELLS = 6400
+SOD_CELLS = 200
+WAVE_CELLS = (25, 50, 100, 200, 400)
+LEBLANC_CELLS = 900
 
 #: The fluxes, by their names in the input: first those that smear contacts,
 #: then those that resolve a stationary contact exactly.
@@ -66,12 +91,12 @@ FLUXES = {
 }
 
 
-def exact_density(run, x: np.ndarray) -> np.ndarray:
-    """Exact density at the points x and at the final time of a run of a
-    Riemann problem."""
+def exact_profiles(run, x: np.ndarray) -> tuple[np.ndarray, ...]:
+    """Exact density, velocity and pressure at the points x and at the final
+    time of a run of a Riemann problem."""
     condition = run.configuration["initial_condition"]
     left, right = (State(*condition[side]) for side in ("left", "right"))
-    rho, _, _ = solution(
+    return solution(
         x,
         run.snapshot().time,
         condition["x0"],
@@ -79,7 +104,12 @@ def exact_density(run, x: np.ndarray) -> np.ndarray:
         right,
         run.configuration["physics"]["gamma"],
     )
-    return rho
+
+
+def exact_density(run, x: np.ndarray) -> np.ndarray:
+    """Exact density at the points x and at the final time of a run of a
+    Riemann problem."""
+    return exact_profiles(run, x)[0]
 
 
 def riemann_problems(runs, theme: dict) -> plt.Figure:
@@ -158,29 +188,121 @@ def fluxes(runs, theme: dict) -> plt.Figure:
     return figure
 
 
-def blast_waves(pairs, theme: dict) -> plt.Figure:
-    """Density of the problems without an exact solution against a fine mesh."""
+def second_order(sod, waves, leblanc, theme: dict) -> plt.Figure:
+    """First and second order: the contact and the shock of Sod's problem, the
+    errors of the density wave against the number of cells, and the density
+    and the pressure of Leblanc's shock tube, against the exact solutions.
+    ``sod`` and ``leblanc`` are pairs of runs (first, second order), ``waves``
+    pairs of lists of runs on the meshes of WAVE_CELLS."""
     set_style(theme)
-    figure, axes = plt.subplots(1, 2, figsize=(10.0, 3.6), layout="constrained")
-    titles = ["Blast waves of Woodward and Colella", "Problem of Shu and Osher"]
-    for ax, (run, reference), title in zip(axes, pairs, titles, strict=True):
-        fine, computed = reference.solution(), run.solution()
-        (line,) = ax.plot(fine.x, fine.rho, color=theme["line"], lw=1.4)
-        (coarse,) = ax.plot(computed.x, computed.rho, color=theme["accent"], lw=1.0)
-        faces = run.faces()
+    figure, axes = plt.subplots(2, 2, figsize=(10.0, 7.4), layout="constrained")
+    colors = (theme["first"], theme["accent"])
+
+    # Sod's problem near the contact and the shock.
+    ax = axes[0, 0]
+    window = (0.62, 0.9)
+    x = np.linspace(*window, 2001)
+    (exact,) = ax.plot(x, exact_density(sod[1], x), color=theme["line"], lw=1.4)
+    marks = []
+    for run, color, marker in zip(sod, colors, ("o", "s"), strict=True):
+        computed = run.solution()
+        inside = (computed.x >= window[0]) & (computed.x <= window[1])
+        (mark,) = ax.plot(
+            computed.x[inside],
+            computed.rho[inside],
+            ls="none",
+            marker=marker,
+            ms=3.4,
+            mew=0.0,
+            color=color,
+        )
+        marks.append(mark)
+    ax.set_xlim(*window)
+    ax.set_title(rf"Sod's problem, {SOD_CELLS} cells: contact and shock")
+    ax.set_xlabel(r"$x$")
+    ax.set_ylabel(r"$\rho(x,t)$")
+    grid(ax, theme)
+
+    # The density wave: errors against the number of cells.
+    ax = axes[0, 1]
+    n = np.array(WAVE_CELLS, dtype=float)
+    for runs, color, marker in zip(waves, colors, ("o", "s"), strict=True):
+        errors = np.array([r.error("rho") for r in runs])
+        ax.loglog(n, errors, marker=marker, ms=4.5, color=color, lw=1.2)
+    lowest = min(r.error("rho") for r in waves[1])
+    for order, offset in ((1.0, 0.35), (2.0, 0.35)):
+        anchor = waves[0 if order == 1.0 else 1][0].error("rho") * offset
+        ax.loglog(n, anchor * (n / n[0]) ** -order, color=theme["text"], lw=0.8, ls=(0, (4, 3)))
+        ax.text(
+            n[-1] * 1.08,
+            anchor * (n[-1] / n[0]) ** -order,
+            rf"slope $-{order:g}$",
+            ha="left",
+            va="center",
+            fontsize=10,
+        )
+    ax.set_xlim(n[0] / 1.3, n[-1] * 2.2)
+    ax.set_ylim(lowest / 4.0, None)
+    ax.set_xticks(n, [f"{k:g}" for k in n])
+    ax.minorticks_off()
+    ax.set_title(r"Density wave after one period: error of $\rho$ in $L^1$")
+    ax.set_xlabel(r"number of cells $N$")
+    grid(ax, theme)
+
+    # Leblanc's shock tube, density and pressure on logarithmic axes.
+    for ax, k, name, symbol in (
+        (axes[1, 0], 0, "density", r"$\rho(x,t)$"),
+        (axes[1, 1], 2, "pressure", r"$p(x,t)$"),
+    ):
+        faces = leblanc[1].faces()
+        x = np.linspace(faces[0], faces[-1], 9001)
+        ax.semilogy(x, exact_profiles(leblanc[1], x)[k], color=theme["line"], lw=1.4)
+        for run, color in zip(leblanc, colors, strict=True):
+            computed = run.solution()
+            ax.semilogy(computed.x, computed[("rho", "u", "p")[k]], color=color, lw=1.1)
         ax.set_xlim(faces[0], faces[-1])
-        ax.set_title(title + rf", $t = {run.snapshot().time:g}$")
+        ax.set_title(rf"Leblanc's shock tube, {LEBLANC_CELLS} cells: {name}")
+        ax.set_xlabel(r"$x$")
+        ax.set_ylabel(symbol)
+        grid(ax, theme)
+    figure.legend(
+        [exact, *marks],
+        ["exact", *ORDER_LABELS],
+        loc="outside lower center",
+        ncol=3,
+        markerscale=2.0,
+    )
+    return figure
+
+
+def blast_waves(triples, theme: dict) -> plt.Figure:
+    """Density of the problems without an exact solution at first and second
+    order against the second order on a fine mesh."""
+    set_style(theme)
+    figure, axes = plt.subplots(1, 2, figsize=(10.0, 3.8), layout="constrained")
+    titles = ["Blast waves of Woodward and Colella", "Problem of Shu and Osher"]
+    for ax, (first, second, reference), title in zip(axes, triples, titles, strict=True):
+        fine = reference.solution()
+        (line,) = ax.plot(fine.x, fine.rho, color=theme["line"], lw=1.4)
+        curves = [
+            ax.plot(run.solution().x, run.solution().rho, color=color, lw=1.0)[0]
+            for run, color in ((first, theme["first"]), (second, theme["accent"]))
+        ]
+        faces = first.faces()
+        ax.set_xlim(faces[0], faces[-1])
+        ax.set_title(title + rf", $t = {first.snapshot().time:g}$")
         ax.set_xlabel(r"$x$")
         ax.set_ylabel(r"$\rho(x,t)$")
         grid(ax, theme)
     figure.legend(
-        [line, coarse],
+        [line, *curves],
         [
-            rf"HLLC flux, {REFERENCE_CELLS:,} cells (reference)".replace(",", r"\,"),
-            rf"HLLC flux, {PROFILE_CELLS} cells",
+            "second order, " + f"{REFERENCE_CELLS:,}".replace(",", r"\,") + " cells (reference)",
+            rf"first order, {PROFILE_CELLS} cells",
+            rf"second order, {PROFILE_CELLS} cells",
         ],
         loc="outside lower center",
-        ncol=2,
+        ncol=3,
     )
     return figure
 
@@ -264,12 +386,58 @@ def main() -> None:
             )
             for name in FLUXES
         }
-        pairs = [
-            tuple(
-                sod1d.run(case, work / f"{case}_{n}", f"mesh.n_cells={n}", flux, exact=False)
-                for n in (PROFILE_CELLS, REFERENCE_CELLS)
+        orders = (("first", FIRST_ORDER), ("second", SECOND_ORDER))
+        triples = [
+            (
+                *(
+                    sod1d.run(
+                        case,
+                        work / f"{case}_{name}_{PROFILE_CELLS}",
+                        f"mesh.n_cells={PROFILE_CELLS}",
+                        *options,
+                        exact=False,
+                    )
+                    for name, options in orders
+                ),
+                sod1d.run(
+                    case,
+                    work / f"{case}_second_{REFERENCE_CELLS}",
+                    f"mesh.n_cells={REFERENCE_CELLS}",
+                    *SECOND_ORDER,
+                    exact=False,
+                ),
             )
             for case in ("woodward_colella.nml", "shu_osher.nml")
+        ]
+        sod = [
+            sod1d.run(
+                "sod.nml", work / f"sod_{name}", f"mesh.n_cells={SOD_CELLS}", *options, exact=False
+            )
+            for name, options in orders
+        ]
+        waves = [
+            [
+                sod1d.run(
+                    "density_wave.nml",
+                    work / f"density_wave_{name}_{n}",
+                    f"mesh.n_cells={n}",
+                    *options,
+                    exact=False,
+                )
+                for n in WAVE_CELLS
+            ]
+            for name, options in orders
+        ]
+        leblanc = [
+            sod1d.run(
+                "leblanc.nml",
+                work / f"leblanc_{name}",
+                f"mesh.n_cells={LEBLANC_CELLS}",
+                *options,
+                *(("time.cfl=0.9",) if name == "first" else ()),
+                exact=False,
+            )
+            for name, options in orders
         ]
         closed = sod1d.run(
             "sod_closed.nml", work / "closed", flux, "output.n_snapshots=400", exact=False
@@ -278,7 +446,8 @@ def main() -> None:
             for stem, figure in (
                 ("riemann_problems", riemann_problems(riemann, theme)),
                 ("fluxes", fluxes(toro_5, theme)),
-                ("blast_waves", blast_waves(pairs, theme)),
+                ("second_order", second_order(sod, waves, leblanc, theme)),
+                ("blast_waves", blast_waves(triples, theme)),
                 ("closed_tube", closed_tube(closed, theme)),
             ):
                 figure.savefig(args.output / f"{stem}_{name}.png", dpi=170)
