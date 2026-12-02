@@ -58,9 +58,23 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
 - Example cases `cases/sod.nml` and `cases/cc299_ratio_10.nml` (the course
   project in SI units), checked in the CI.
 - Reference of the input files, `docs/input.md`.
+- Exact solutions (phase 3): exact Riemann solver with one ratio of specific
+  heats per side and the vacuum case (`sod1d_exact_riemann`); shock tube with
+  open, closed and fixed ends, with the reflection of the shock at a wall and
+  the time until which the solution is exact (`sod1d_shock_reflection`); exact
+  cell averages by Gauss-Legendre quadrature on the smooth pieces of each cell
+  (`sod1d_quadrature`, `sod1d_exact_averages`); the shock-tube relation, its
+  inverse and the relations of the reflected shock
+  (`sod1d_shock_tube_relation`).
+- Command `sod1d exact FILE [GROUP.NAME=VALUE ...]`, CSV files of solutions
+  (`sod1d_csv`) and creation of the results folder (`sod1d_filesystem`, with a
+  C helper).
+- Reference solutions from `sodshock` and from `scripts/exact_riemann.py` in
+  `test/data/`, with their provenance.
 
 ### Changed
 
+- The commands of the program are in the module `sod1d_cli` of `app/`.
 - The original MATLAB code was moved, unchanged, to `legacy/matlab`, with a
   README describing its use and its known limitations.
 - The CI runs on pushes to `main` only; the `master` branch no longer exists.

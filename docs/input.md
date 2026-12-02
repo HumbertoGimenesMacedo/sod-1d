@@ -18,6 +18,7 @@ integrators, initial conditions and the two-gas model.
 - [Units](#units)
 - [Groups and parameters](#groups-and-parameters)
 - [Differentiable mode](#differentiable-mode)
+- [Exact solution](#exact-solution)
 
 ## Format
 
@@ -204,3 +205,32 @@ requires. The validation then demands:
 The later phases add their own rules (only differentiable fluxes and limiters,
 implicit steps solved by Newton's method); a loss of positivity stops a run in
 this mode instead of being corrected.
+
+## Exact solution
+
+```sh
+fpm run -- exact cases/sod.nml
+```
+
+`sod1d exact FILE` reads the same input and writes the cell averages of the
+exact solution on the mesh of the case, at the output times $t_k$ of
+`&output`, to `exact_0000.csv`, `exact_0001.csv`, ... in the results folder
+(columns `x,rho,u,p`, with 17 significant digits). It also prints the wave
+structure: the star region, the kind and the speeds of the waves and, in a
+closed tube, the reflection of the shock.
+
+The boundary conditions decide which exact solution is computed:
+
+- `"transmissive"` ends are open: the waves leave the tube and the solution is
+  that of the Riemann problem at every time;
+- `"reflective"` ends are walls: the gas next to a wall must be at rest
+  initially, and a shock that reaches a wall reflects;
+- `"dirichlet"` ends are fixed: the solution is exact until the first wave
+  reaches them;
+- `"periodic"` boundaries have no exact solution here.
+
+The solution is exact until the reflected shock meets the contact
+discontinuity, the head of a rarefaction reaches a wall, or a wave reaches a
+fixed end; the command refuses a final time beyond that moment and names the
+event. For Sod's problem between two walls on $[0, 1]$ this happens at
+$t \approx 0.4068$.

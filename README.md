@@ -93,7 +93,7 @@ The solver is built in phases, one pull request each, following the
 |---|---|---|
 | Physical core | ideal-gas equation of state, Euler flux, Jacobian, eigenvectors, smooth operations | available (phase 1) |
 | Input | namelist input files, validation, command-line overrides, `sod1d check` | available (phase 2) |
-| Exact solutions | exact Riemann solver [3, ch. 4] with one ratio of specific heats per side, cell averages, shock reflection at a wall, shock-tube relation [5] | Python Riemann solver available; Fortran planned (phase 3) |
+| Exact solutions | exact Riemann solver [3, ch. 4] with one ratio of specific heats per side, cell averages, shock reflection at a wall, shock-tube relation [5], `sod1d exact` | available (phase 3) |
 | First-order solver | mesh, open and closed tubes, Rusanov flux, forward Euler, output, timers | planned (phase 4, v0.1.0) |
 | Post-processing | figures for papers and reports, LaTeX tables; widths of shocks and contacts, overshoots, entropy errors, work–precision diagrams | planned (phase 5) |
 | Numerical fluxes | Godunov [10], HLL [13] with the wave speeds of [14], HLLC [15], Roe [11] with Harten's entropy fix, Steger–Warming [16], van Leer [17], AUSM+ [18] | planned (phase 6) |
@@ -154,32 +154,48 @@ sod1d: case.nml: line 1: unknown group &phyiscs; the groups are &physics, &mesh,
 sod1d: case.nml: time.cfl = 1.5: must lie in (0, 1.0] for this integrator and reconstruction
 ```
 
+The command `exact` writes the cell averages of the exact solution on the mesh
+of the case, at the output times, to `exact_0000.csv`, `exact_0001.csv`, ... in
+the results folder. With reflective boundaries the shock reflects at the wall,
+and the solution is exact until the reflected shock meets the contact:
+
+```sh
+fpm run -- exact cases/sod.nml boundary.left=reflective boundary.right=reflective time.t_final=0.4
+```
+
+```text
+Exact solution of cases/sod.nml, to t = 0.4
+star region: p* = 0.30313, u* = 0.927453, rho*_L = 0.426319, rho*_R = 0.265574
+left rarefaction, head speed -1.18322, tail speed -0.0702728
+contact discontinuity, speed 0.927453
+right shock, speed 1.75216
+the shock reaches the right wall at t = 0.285363; reflected shock speed -1.01019, state behind it rho = 0.509395, u = 0, p = 0.780386
+exact until t = 0.406819, when the reflected shock meets the contact discontinuity
+wrote results/sod/exact_0000.csv (t = 0.0, 400 cells)
+wrote results/sod/exact_0001.csv (t = 0.4, 400 cells)
+```
+
 The first release (v0.1.0) runs the simulation with
 `fpm run -- run cases/sod.nml`; the later phases add fluxes, reconstructions,
 limiters and integrators to the same input.
 
-Meanwhile, the exact solution of any Riemann problem is computed with the
-Python script:
+The same exact solution, as point values, is computed by the Python script
+`scripts/exact_riemann.py`, on which the figures of this page are based:
 
 ```sh
 python scripts/exact_riemann.py --left 1 0 1 --right 0.125 0 0.1 --time 0.2 --output sod_exact.csv
 ```
 
-```text
-star region: p* = 0.30313, u* = 0.927453, rho*_L = 0.426319, rho*_R = 0.265574
-left rarefaction, head speed -1.18322, tail speed -0.0702728
-contact discontinuity, speed 0.927453
-right shock, speed 1.75216
-wrote 400 cells to sod_exact.csv
-```
-
-The options set the left and right states (density, velocity, pressure), the
-time, the ratio of specific heats, the position of the discontinuity, the
-interval and the number of cells (`--help` lists them). The figures of this
-page are reproduced by `python scripts/readme_figure.py` and
+The figures are reproduced by `python scripts/readme_figure.py` and
 `python scripts/banner.py`.
 
 ## Verification
+
+The exact solution itself is checked against the star regions tabulated by
+Toro [3, Table 4.3] and, for Leblanc's problem, by Guermond et al. [9], against
+the independent package sodshock, against the jump conditions across every
+wave, also with two gases, and against the closed forms of the shock-tube
+relations [5].
 
 Every scheme is tested against exact or reference solutions on the classic
 problems of the literature: Sod's problem [1], Lax's problem [2], the tests of
@@ -200,11 +216,11 @@ convergence rates, conservation, positivity) are listed in the
 ```
 app/       command-line program
 src/       modules of the solver: base/ (kinds, strings, messages, units,
-           smooth operations), physics/ (equation of state, flux and
-           eigensystem), config/ (configuration and validation), io/ (input
-           files)
+           smooth operations, quadrature), physics/ (equation of state, flux
+           and eigensystem), config/ (configuration and validation), io/
+           (input and output files), exact/ (exact solutions)
 cases/     example input files
-test/      test suites (test-drive)
+test/      test suites (test-drive) and, in data/, reference solutions
 scripts/   exact Riemann solver in Python and the scripts of the figures
 docs/      documentation, figures and the bibliography (references.bib)
 legacy/    the original MATLAB code (CC-299, 2023)
