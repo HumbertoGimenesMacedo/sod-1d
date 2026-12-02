@@ -16,6 +16,12 @@ program tester
     use test_exact_averages, only: collect_exact_averages
     use test_shock_tube_relation, only: collect_shock_tube_relation
     use test_files, only: collect_files
+    use test_mesh, only: collect_mesh
+    use test_boundary, only: collect_boundary
+    use test_initial_conditions, only: collect_initial_conditions
+    use test_numerical_flux, only: collect_numerical_flux
+    use test_spatial_operator, only: collect_spatial_operator
+    use test_diagnostics, only: collect_diagnostics
     implicit none(type, external)
 
     type(testsuite_type), allocatable :: testsuites(:)
@@ -38,7 +44,13 @@ program tester
                  new_testsuite("shock_reflection", collect_shock_reflection), &
                  new_testsuite("exact_averages", collect_exact_averages), &
                  new_testsuite("shock_tube_relation", collect_shock_tube_relation), &
-                 new_testsuite("files", collect_files) &
+                 new_testsuite("files", collect_files), &
+                 new_testsuite("mesh", collect_mesh), &
+                 new_testsuite("boundary", collect_boundary), &
+                 new_testsuite("initial_conditions", collect_initial_conditions), &
+                 new_testsuite("numerical_flux", collect_numerical_flux), &
+                 new_testsuite("spatial_operator", collect_spatial_operator), &
+                 new_testsuite("diagnostics", collect_diagnostics) &
                  ]
 
     do suite = 1, size(testsuites)
