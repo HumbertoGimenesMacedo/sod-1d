@@ -68,6 +68,12 @@ jobs:
             fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- check "$case" > /dev/null || exit 1
           done
 
+      - name: Exact solution of the example cases
+        run: |
+          for case in cases/*.nml; do
+            fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- exact "$case" output.folder=build/ci/exact > /dev/null || exit 1
+          done
+
   windows:
     name: windows, gfortran (MSYS2), f2018, ${{ matrix.profile }}
     runs-on: windows-2025
@@ -109,6 +115,12 @@ jobs:
         run: |
           for case in cases/*.nml; do
             fpm run --profile ${{ matrix.profile }} --flag "${{ matrix.flags }}" -- check "$case" > /dev/null || exit 1
+          done
+
+      - name: Exact solution of the example cases
+        run: |
+          for case in cases/*.nml; do
+            fpm run --profile ${{ matrix.profile }} --flag "${{ matrix.flags }}" -- exact "$case" output.folder=build/ci/exact > /dev/null || exit 1
           done
 
   formatting:
