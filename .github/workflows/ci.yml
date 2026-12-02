@@ -170,10 +170,42 @@ jobs:
             exit 1
           fi
 
-      - name: Check the Python scripts
+      - name: Check the Python scripts and package
         run: |
-          ruff check scripts
-          ruff format --check scripts
+          ruff check scripts python
+          ruff format --check scripts python
+
+  post-processing:
+    name: Post-processing (Python)
+    runs-on: ubuntu-24.04
+    env:
+      FPM_FC: gfortran-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install the compiler, fpm and the package
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gfortran-14
+          pip install fpm==0.12.0
+          pip install -e "python[test]"
+
+      - name: Build sod1d
+        run: fpm build --profile release
+
+      - name: Test the package
+        run: |
+          export SOD1D="$(fpm run --profile release --runner echo | tail -1)"
+          pytest python
+
+      - name: Regenerate the verification on coarse meshes
+        run: |
+          export SOD1D="$(fpm run --profile release --runner echo | tail -1)"
+          python -m sod1d_post regenerate --quick --no-latex --output build/ci/verification
 
   citation:
     name: Citation metadata (CITATION.cff)

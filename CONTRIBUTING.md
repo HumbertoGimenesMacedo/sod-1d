@@ -124,7 +124,18 @@ pure function euler_flux(q, gamma) result(flux)
     real(wp) :: flux(3)
 ```
 
-## Python scripts
+## Python
 
-The scripts in `scripts/` follow the rules of `ruff.toml`; the CI runs
-`ruff check scripts` and `ruff format --check scripts`.
+The post-processing package `sod1d_post` lives in `python/`, with its tests
+in `python/tests` (pytest), and the documentation scripts in `scripts/`. Both
+follow the rules of `ruff.toml`; the CI runs `ruff check scripts python`,
+`ruff format --check scripts python`, the tests of the package with the
+release build of sod1d, and a quick regeneration of the verification.
+
+- The package reads only the documented outputs of sod1d (`docs/output.md`);
+  a quantity it needs is added to the outputs, not recomputed from internals.
+- Figures take a `Style` and every text from `style.LABELS`, in English and
+  Portuguese; tests draw them without LaTeX.
+- After a change of the solver that changes its results, regenerate the
+  verification (`python -m sod1d_post regenerate`) and commit
+  `docs/verification` with it.

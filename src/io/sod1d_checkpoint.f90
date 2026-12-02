@@ -7,7 +7,7 @@
 !> | Contents                                                  | Type                  |
 !> |-----------------------------------------------------------|-----------------------|
 !> | "SOD1DCHK"                                                | 8 characters          |
-!> | version of the format, 1                                  | int32                 |
+!> | version of the format, 2                                  | int32                 |
 !> | length L of the configuration                             | int32                 |
 !> | configuration, as the text of an input file               | L characters          |
 !> | N, steps taken, halvings, number S of snapshots           | 4 int32               |
@@ -16,12 +16,13 @@
 !> | initial totals (3), boundary flux integral (3), minima (2) | 8 real64             |
 !> | fixed states of the Dirichlet boundaries (3, 2)           | 6 real64              |
 !> | per snapshot: index, step, 1 if it has errors, else 0     | 3 int32               |
-!> | per snapshot: time, errors (3, 3)                         | 10 real64             |
+!> | per snapshot: time, errors (3, 3), totals (3), flux (3)   | 16 real64             |
 !>
 !> The values are those of `sod1d_run_record`: dimensionless, except the
 !> times and the errors of the snapshots. The file is written under a
 !> temporary name and then renamed, so that a run stopped while writing leaves
-!> the previous checkpoint intact.
+!> the previous checkpoint intact. Format 1, of version 0.1.0, had no totals
+!> and fluxes in the snapshots.
 module sod1d_checkpoint
     use, intrinsic :: iso_fortran_env, only: int32, real64
     use sod1d_kinds, only: wp
@@ -35,7 +36,7 @@ module sod1d_checkpoint
 
     !> First bytes of a checkpoint and version of its format.
     character(len=*), parameter :: magic = "SOD1DCHK"
-    integer(int32), parameter :: format_version = 1_int32
+    integer(int32), parameter :: format_version = 2_int32
 
     !> Largest sizes accepted when reading, against corrupted files.
     integer, parameter :: max_text = 1048576, max_cells = 1000000000, &
@@ -88,7 +89,8 @@ contains
                 associate (snapshot => record%snapshots(k))
                     write (unit, iostat=status, iomsg=msg) int(snapshot%index, int32), &
                         int(snapshot%step, int32), int(merge(1, 0, snapshot%has_errors), int32), &
-                        real(snapshot%time, real64), real(snapshot%errors, real64)
+                        real(snapshot%time, real64), real(snapshot%errors, real64), &
+                        real(snapshot%totals, real64), real(snapshot%boundary_flux, real64)
                 end associate
             end do
         end associate
@@ -119,7 +121,7 @@ contains
         character(len=512) :: msg
         character(len=len(magic)) :: head
         integer(int32) :: version, text_length, sizes(4), counters(3)
-        real(real64) :: scalars(2), values(10)
+        real(real64) :: scalars(2), values(16)
         real(real64), allocatable :: cells(:, :)
         real(real64) :: accumulated(8), fixed(3, 2)
         integer :: unit, k
@@ -189,6 +191,8 @@ contains
                 record%snapshots(k)%has_errors = counters(3) /= 0
                 record%snapshots(k)%time = real(values(1), wp)
                 record%snapshots(k)%errors = reshape(real(values(2:10), wp), [3, 3])
+                record%snapshots(k)%totals = real(values(11:13), wp)
+                record%snapshots(k)%boundary_flux = real(values(14:16), wp)
             end do
         end associate
         close (unit)
