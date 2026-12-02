@@ -94,13 +94,13 @@ The solver is built in phases, one pull request each, following the
 | Physical core | ideal-gas equation of state, Euler flux, Jacobian, eigenvectors, smooth operations | available (phase 1) |
 | Input | namelist input files, validation, command-line overrides, `sod1d check` | available (phase 2) |
 | Exact solutions | exact Riemann solver [3, ch. 4] with one ratio of specific heats per side, cell averages, shock reflection at a wall, shock-tube relation [5], `sod1d exact` | available (phase 3) |
-| First-order solver | uniform and sine meshes; transmissive, reflective, periodic and Dirichlet boundaries; Rusanov flux; forward Euler with adaptive or prescribed steps; errors against the exact solutions, conservation and positivity diagnostics; CSV and JSON output, checkpoints and restart; `sod1d run` | available (phase 4, v0.1.0) |
+| First-order solver | uniform and sine meshes; transmissive, reflective, periodic and Dirichlet boundaries; Rusanov flux [11]; forward Euler with adaptive or prescribed steps; errors against the exact solutions, conservation and positivity diagnostics; CSV and JSON output, checkpoints and restart; `sod1d run` | available (phase 4, v0.1.0) |
 | Post-processing | Python package `sod1d_post`: figures for papers and reports in English or Portuguese, LaTeX tables; positions and widths of shocks and contacts, overshoots, entropy errors, wall heating, work–precision diagrams; one command regenerates the [verification](docs/verification) | available (phase 5) |
-| Numerical fluxes | Godunov [10], HLL [13] with the wave speeds of [14], HLLC [15], Roe [11] with Harten's entropy fix, Steger–Warming [16], van Leer [17], AUSM+ [18] | planned (phase 6) |
-| Second order | MUSCL [19], van Albada [20] and classic limiters, positivity-preserving limiter [22, 23], SSP Runge–Kutta [21] | planned (phase 7, v0.2.0) |
+| Numerical fluxes | Godunov [10], HLL [14] with the wave speeds of [15], HLLC [16, 17], Roe [12] with Harten's entropy fix [13], Steger–Warming [18], van Leer [19], AUSM+ [20], all but Godunov's differentiable with smoothing, analytic Jacobians of four of them; Toro's five tests with every flux ([docs/numerical-fluxes.md](docs/numerical-fluxes.md)) | available (phase 6) |
+| Second order | MUSCL [21], van Albada [22] and classic limiters, positivity-preserving limiter [24, 25], SSP Runge–Kutta [23] | planned (phase 7, v0.2.0) |
 | Implicit integration | θ-method solved by Newton's method, block-banded LU | planned (phase 8, v0.3.0) |
-| Classic schemes | Harten [12], Lax–Wendroff, MacCormack, Beam–Warming | planned (phase 9, v0.4.0) |
-| Two gases | gases with different ratios of specific heats, conservative and quasi-conservative formulations [24, 25] | planned (phase 10, v0.5.0) |
+| Classic schemes | Harten [13], Lax–Wendroff, MacCormack, Beam–Warming | planned (phase 9, v0.4.0) |
+| Two gases | gases with different ratios of specific heats, conservative and quasi-conservative formulations [26, 27] | planned (phase 10, v0.5.0) |
 | Verification and documentation | test campaign, theory notes, API documentation | planned (phase 11, v1.0.0) |
 
 ## Getting started
@@ -196,9 +196,17 @@ completed: 217 steps, t = 0.2, 0.0239 s; results in results/sod
 
 The folder [`cases/`](cases) also has Sod's problem between two walls, the
 blast waves of Woodward and Colella [7], the problem of Shu and Osher [8], a
-smooth density wave and the shock tube of the original course project in SI
-units. The later phases add fluxes, reconstructions, limiters and integrators
-to the same input.
+smooth density wave, the five tests of Toro [3] and the shock tube of the
+original course project in SI units. The flux is chosen in `&scheme` or on
+the command line, among the eight of
+[`docs/numerical-fluxes.md`](docs/numerical-fluxes.md):
+
+```sh
+fpm run -- run cases/toro_5.nml scheme.flux=hllc
+```
+
+The later phases add reconstructions, limiters and integrators to the same
+input.
 
 The Python package [`sod1d_post`](python), described in
 [`docs/post-processing.md`](docs/post-processing.md), reads these results,
@@ -239,7 +247,7 @@ Toro [3, chs. 4 and 6] and of Liska and Wendroff [6], an isolated stationary
 contact, the Woodward–Colella blast wave [7], the Shu–Osher problem [8],
 Leblanc's shock tube [9], a smooth density wave for the order of accuracy, a
 closed tube with the reflections of the waves at its ends, shock tubes with two
-gases [24, 25], and the pressure ratios 5 to 100 of the original course
+gases [26, 27], and the pressure ratios 5 to 100 of the original course
 project, whose shock Mach numbers are compared with the shock-tube
 relation [5]. Besides errors and convergence rates, the comparisons measure the
 widths of the shock and of the contact, overshoots, entropy errors and the cost
@@ -256,8 +264,8 @@ src/       modules of the solver: base/ (kinds, strings, messages, units,
            state, flux and eigensystem), config/ (configuration and
            validation), io/ (input and output files, metadata, checkpoints),
            exact/ (exact solutions), fv/ (mesh, state, boundary conditions,
-           initial data, numerical flux, spatial operator, time step), diag/
-           (diagnostics), solver/ (the simulation)
+           initial data, numerical fluxes and their Jacobians, spatial
+           operator, time step), diag/ (diagnostics), solver/ (the simulation)
 cases/     example input files
 test/      test suites (test-drive) and, in data/, reference solutions
 python/    post-processing package sod1d_post and its tests (pytest)
@@ -286,24 +294,26 @@ Test problems:
 Numerical methods:
 
 10. S. K. Godunov, A difference method for numerical calculation of discontinuous solutions of the equations of hydrodynamics, *Mat. Sb. (N.S.)* 47(89)(3), 271–306, 1959 (in Russian). [mathnet.ru/eng/sm4873](https://www.mathnet.ru/eng/sm4873)
-11. P. L. Roe, Approximate Riemann solvers, parameter vectors, and difference schemes, *J. Comput. Phys.* 43(2), 357–372, 1981. [doi:10.1016/0021-9991(81)90128-5](https://doi.org/10.1016/0021-9991(81)90128-5)
-12. A. Harten, High resolution schemes for hyperbolic conservation laws, *J. Comput. Phys.* 49(3), 357–393, 1983. [doi:10.1016/0021-9991(83)90136-5](https://doi.org/10.1016/0021-9991(83)90136-5)
-13. A. Harten, P. D. Lax and B. van Leer, On upstream differencing and Godunov-type schemes for hyperbolic conservation laws, *SIAM Rev.* 25(1), 35–61, 1983. [doi:10.1137/1025002](https://doi.org/10.1137/1025002)
-14. B. Einfeldt, C.-D. Munz, P. L. Roe and B. Sjögreen, On Godunov-type methods near low densities, *J. Comput. Phys.* 92, 273–295, 1991. [doi:10.1016/0021-9991(91)90211-3](https://doi.org/10.1016/0021-9991(91)90211-3)
-15. E. F. Toro, M. Spruce and W. Speares, Restoration of the contact surface in the HLL-Riemann solver, *Shock Waves* 4(1), 25–34, 1994. [doi:10.1007/BF01414629](https://doi.org/10.1007/BF01414629)
-16. J. L. Steger and R. F. Warming, Flux vector splitting of the inviscid gasdynamic equations with application to finite-difference methods, *J. Comput. Phys.* 40(2), 263–293, 1981. [doi:10.1016/0021-9991(81)90210-2](https://doi.org/10.1016/0021-9991(81)90210-2)
-17. B. van Leer, Flux-vector splitting for the Euler equations, *Lecture Notes in Physics* 170, 507–512, Springer, 1982. [doi:10.1007/3-540-11948-5_66](https://doi.org/10.1007/3-540-11948-5_66)
-18. M.-S. Liou, A sequel to AUSM: AUSM+, *J. Comput. Phys.* 129(2), 364–382, 1996. [doi:10.1006/jcph.1996.0256](https://doi.org/10.1006/jcph.1996.0256)
-19. B. van Leer, Towards the ultimate conservative difference scheme. V. A second-order sequel to Godunov's method, *J. Comput. Phys.* 32(1), 101–136, 1979. [doi:10.1016/0021-9991(79)90145-1](https://doi.org/10.1016/0021-9991(79)90145-1)
-20. G. D. van Albada, B. van Leer and W. W. Roberts Jr., A comparative study of computational methods in cosmic gas dynamics, *Astron. Astrophys.* 108, 76–84, 1982.
-21. S. Gottlieb, C.-W. Shu and E. Tadmor, Strong stability-preserving high-order time discretization methods, *SIAM Rev.* 43(1), 89–112, 2001. [doi:10.1137/S003614450036757X](https://doi.org/10.1137/S003614450036757X)
-22. B. Perthame and C.-W. Shu, On positivity preserving finite volume schemes for Euler equations, *Numer. Math.* 73(1), 119–130, 1996. [doi:10.1007/s002110050187](https://doi.org/10.1007/s002110050187)
-23. X. Zhang and C.-W. Shu, On positivity-preserving high order discontinuous Galerkin schemes for compressible Euler equations on rectangular meshes, *J. Comput. Phys.* 229(23), 8918–8934, 2010. [doi:10.1016/j.jcp.2010.08.016](https://doi.org/10.1016/j.jcp.2010.08.016)
+11. V. V. Rusanov, The calculation of the interaction of non-stationary shock waves and obstacles, *USSR Comput. Math. Math. Phys.* 1(2), 304–320, 1962 (translated from *Zh. Vychisl. Mat. Mat. Fiz.* 1(2), 267–279, 1961). [doi:10.1016/0041-5553(62)90062-9](https://doi.org/10.1016/0041-5553(62)90062-9)
+12. P. L. Roe, Approximate Riemann solvers, parameter vectors, and difference schemes, *J. Comput. Phys.* 43(2), 357–372, 1981. [doi:10.1016/0021-9991(81)90128-5](https://doi.org/10.1016/0021-9991(81)90128-5)
+13. A. Harten, High resolution schemes for hyperbolic conservation laws, *J. Comput. Phys.* 49(3), 357–393, 1983. [doi:10.1016/0021-9991(83)90136-5](https://doi.org/10.1016/0021-9991(83)90136-5)
+14. A. Harten, P. D. Lax and B. van Leer, On upstream differencing and Godunov-type schemes for hyperbolic conservation laws, *SIAM Rev.* 25(1), 35–61, 1983. [doi:10.1137/1025002](https://doi.org/10.1137/1025002)
+15. B. Einfeldt, C.-D. Munz, P. L. Roe and B. Sjögreen, On Godunov-type methods near low densities, *J. Comput. Phys.* 92, 273–295, 1991. [doi:10.1016/0021-9991(91)90211-3](https://doi.org/10.1016/0021-9991(91)90211-3)
+16. E. F. Toro, M. Spruce and W. Speares, Restoration of the contact surface in the HLL-Riemann solver, *Shock Waves* 4(1), 25–34, 1994. [doi:10.1007/BF01414629](https://doi.org/10.1007/BF01414629)
+17. P. Batten, N. Clarke, C. Lambert and D. M. Causon, On the choice of wavespeeds for the HLLC Riemann solver, *SIAM J. Sci. Comput.* 18(6), 1553–1570, 1997. [doi:10.1137/S1064827593260140](https://doi.org/10.1137/S1064827593260140)
+18. J. L. Steger and R. F. Warming, Flux vector splitting of the inviscid gasdynamic equations with application to finite-difference methods, *J. Comput. Phys.* 40(2), 263–293, 1981. [doi:10.1016/0021-9991(81)90210-2](https://doi.org/10.1016/0021-9991(81)90210-2)
+19. B. van Leer, Flux-vector splitting for the Euler equations, *Lecture Notes in Physics* 170, 507–512, Springer, 1982. [doi:10.1007/3-540-11948-5_66](https://doi.org/10.1007/3-540-11948-5_66)
+20. M.-S. Liou, A sequel to AUSM: AUSM+, *J. Comput. Phys.* 129(2), 364–382, 1996. [doi:10.1006/jcph.1996.0256](https://doi.org/10.1006/jcph.1996.0256)
+21. B. van Leer, Towards the ultimate conservative difference scheme. V. A second-order sequel to Godunov's method, *J. Comput. Phys.* 32(1), 101–136, 1979. [doi:10.1016/0021-9991(79)90145-1](https://doi.org/10.1016/0021-9991(79)90145-1)
+22. G. D. van Albada, B. van Leer and W. W. Roberts Jr., A comparative study of computational methods in cosmic gas dynamics, *Astron. Astrophys.* 108, 76–84, 1982.
+23. S. Gottlieb, C.-W. Shu and E. Tadmor, Strong stability-preserving high-order time discretization methods, *SIAM Rev.* 43(1), 89–112, 2001. [doi:10.1137/S003614450036757X](https://doi.org/10.1137/S003614450036757X)
+24. B. Perthame and C.-W. Shu, On positivity preserving finite volume schemes for Euler equations, *Numer. Math.* 73(1), 119–130, 1996. [doi:10.1007/s002110050187](https://doi.org/10.1007/s002110050187)
+25. X. Zhang and C.-W. Shu, On positivity-preserving high order discontinuous Galerkin schemes for compressible Euler equations on rectangular meshes, *J. Comput. Phys.* 229(23), 8918–8934, 2010. [doi:10.1016/j.jcp.2010.08.016](https://doi.org/10.1016/j.jcp.2010.08.016)
 
 Two gases:
 
-24. R. Abgrall, How to prevent pressure oscillations in multicomponent flow calculations: a quasi conservative approach, *J. Comput. Phys.* 125(1), 150–160, 1996. [doi:10.1006/jcph.1996.0085](https://doi.org/10.1006/jcph.1996.0085)
-25. K.-M. Shyue, An efficient shock-capturing algorithm for compressible multicomponent problems, *J. Comput. Phys.* 142(1), 208–242, 1998. [doi:10.1006/jcph.1998.5930](https://doi.org/10.1006/jcph.1998.5930)
+26. R. Abgrall, How to prevent pressure oscillations in multicomponent flow calculations: a quasi conservative approach, *J. Comput. Phys.* 125(1), 150–160, 1996. [doi:10.1006/jcph.1996.0085](https://doi.org/10.1006/jcph.1996.0085)
+27. K.-M. Shyue, An efficient shock-capturing algorithm for compressible multicomponent problems, *J. Comput. Phys.* 142(1), 208–242, 1998. [doi:10.1006/jcph.1998.5930](https://doi.org/10.1006/jcph.1998.5930)
 
 [`docs/references.bib`](docs/references.bib) holds these and the other works
 cited in the roadmap, in BibTeX format.

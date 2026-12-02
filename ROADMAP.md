@@ -35,8 +35,8 @@ resolution of discontinuities and cost). Flows with a variable cross-section
 | 3 | Exact solutions: Riemann problem, shock reflection, shock-tube relation | | done |
 | 4 | First complete solver (first order), open and closed tubes | v0.1.0 | done |
 | 5 | Post-processing and solution metrics | | done |
-| 6 | Numerical fluxes, including Godunov's | | next |
-| 7 | Second order and positivity preservation | v0.2.0 | planned |
+| 6 | Numerical fluxes, including Godunov's | | done |
+| 7 | Second order and positivity preservation | v0.2.0 | next |
 | 8 | Implicit time integration | v0.3.0 | planned |
 | 9 | Classic schemes of the CC-299 code | v0.4.0 | planned |
 | 10 | Two gases | v0.5.0 | planned |
@@ -256,6 +256,30 @@ there, test 1 is a modified Sod problem whose rarefaction contains a sonic
 point); on Toro's test 2 (two strong rarefactions, close to vacuum), density
 and pressure stay positive with Godunov, HLL and HLLC, and the failures of the
 other fluxes are documented.
+
+Done, with these decisions and results:
+
+- One smoothing parameter for every field: each eigenvalue or wave speed is
+  smoothed on its own, with the same $\varepsilon$, and the acoustic fields of
+  the Roe flux also have Harten's fix, $\delta = \delta_0 (|\tilde u| + \tilde a)$
+  with $\delta_0$ = `scheme.entropy_fix` (default 0.1). A smaller
+  $\varepsilon$ for the contact field is left to the sensitivity studies of
+  phase 13.
+- Jacobians: analytic for Rusanov, HLL, Steger-Warming and van Leer; those of
+  Roe, HLLC and AUSM+ will come from automatic differentiation in phase 13,
+  checked against the analytic ones, since by hand they need the derivatives
+  of the averages, wave strengths, eigenvectors, entropy fix and star states.
+- The stationary contact is exact for Godunov, Roe, HLLC and AUSM+ with
+  $\varepsilon = 0$; with $\varepsilon > 0$ the Roe and HLLC fluxes carry the
+  mass flux $\varepsilon (\rho_L - \rho_R) / 2$.
+- Toro's tests (`cases/toro_1.nml` to `toro_5.nml`, 100 cells, CFL 0.9): every
+  flux is at least as accurate as Rusanov's; in test 2 all fluxes but Roe's
+  keep density and pressure positive without halved steps, and the Roe flux
+  stops at step 10 (Einfeldt et al. showed that no linearized flux is
+  positive in general); AUSM+ halves 9 steps in test 3. The errors are kept
+  as reference values of the tests.
+- `docs/numerical-fluxes.md` gives the formulas, and `docs/verification`
+  compares the fluxes on Sod's problem and Toro's tests.
 
 ### Phase 7: second order and positivity preservation
 

@@ -6,10 +6,11 @@ default, and the defaults are Sod's problem on $[0, 1]$ with 400 cells, solved
 to $t = 0.2$ by the first-order scheme. An empty file is therefore a valid
 case, and [`cases/sod.nml`](../cases/sod.nml) writes those defaults out.
 
-The options listed here are those of the first solver (v0.1.0); the later
-phases of the [roadmap](../ROADMAP.md) add fluxes, reconstructions, limiters,
-integrators, initial conditions and the two-gas model. The results of a run
-are described in [docs/output.md](output.md).
+The options listed here are those of the first-order solver with its eight
+numerical fluxes (phase 6); the later phases of the [roadmap](../ROADMAP.md)
+add reconstructions, limiters, integrators, initial conditions and the
+two-gas model. The results of a run are described in
+[docs/output.md](output.md).
 
 ## Contents
 
@@ -194,7 +195,10 @@ function of `x0`, differentiable except where `x0` falls on a cell face; the
 averages of the sines are computed in closed form. The cases
 [`woodward_colella.nml`](../cases/woodward_colella.nml),
 [`shu_osher.nml`](../cases/shu_osher.nml) and
-[`density_wave.nml`](../cases/density_wave.nml) set up the standard cases.
+[`density_wave.nml`](../cases/density_wave.nml) set up the standard cases, and
+[`toro_1.nml`](../cases/toro_1.nml) to [`toro_5.nml`](../cases/toro_5.nml)
+the five Riemann problems with which Toro compares numerical fluxes, on 100
+cells with the CFL number 0.9.
 
 ### `&boundary`
 
@@ -215,9 +219,10 @@ ends.
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `mode` | string | `"exploratory"` | `"exploratory"` or `"differentiable"` |
-| `flux` | string | `"rusanov"` | numerical flux: `"rusanov"` |
+| `flux` | string | `"rusanov"` | numerical flux: `"rusanov"`, `"hll"`, `"hllc"`, `"roe"`, `"godunov"`, `"steger_warming"`, `"van_leer"` or `"ausm_plus"` ([docs/numerical-fluxes.md](numerical-fluxes.md)) |
 | `reconstruction` | string | `"constant"` | reconstruction in each cell: `"constant"` (first order) |
-| `smoothing` | real | `0.0` | parameter $\varepsilon$ of the smooth absolute value, maximum and minimum; 0: exact operations |
+| `smoothing` | real | `0.0` | parameter $\varepsilon$ of the smooth absolute value, maximum and minimum of the fluxes; 0: exact operations |
+| `entropy_fix` | real | `0.1` | parameter $\delta_0$ of Harten's entropy fix of the Roe flux, in $[0, 1]$: the absolute values of the acoustic eigenvalues below $\delta = \delta_0 (\lvert\tilde u\rvert + \tilde a)$ are replaced by a parabola ([docs/numerical-fluxes.md](numerical-fluxes.md#roe)); 0: no fix |
 
 ### `&time`
 
@@ -265,13 +270,15 @@ requires. The validation then demands:
 - `smoothing > 0`, so that the absolute values, maxima and minima of the
   scheme are replaced by their smooth versions;
 - `dt > 0`, so that the time steps are prescribed instead of computed from the
-  solution.
+  solution;
+- a differentiable flux: every flux but `"godunov"`, which follows the
+  branches of the exact Riemann solver.
 
 A run in this mode stops if a density or a pressure is not positive after a
 step, instead of halving the step as the exploratory mode does, since a step
 that depends on the solution would make the result non-differentiable. The
-later phases add their own rules (only differentiable fluxes and limiters,
-implicit steps solved by Newton's method).
+later phases add their own rules (only differentiable limiters, implicit
+steps solved by Newton's method).
 
 ## Exact solution
 

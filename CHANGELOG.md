@@ -26,11 +26,39 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   problem (star region, kinds and speeds of the waves, reflection at a wall).
 - CI: tests of the package with the solver and a quick regeneration of the
   verification; ruff also checks `python/`.
+- Numerical fluxes (phase 6), besides Rusanov's: HLL with the wave speeds of
+  Einfeldt et al., HLLC, Roe with Harten's entropy fix, Godunov (from the
+  exact Riemann solver), Steger-Warming, van Leer and AUSM+
+  (`sod1d_numerical_flux`), each flagged as differentiable or not; with a
+  smoothing parameter every flux but Godunov's is continuously
+  differentiable.
+- Analytic Jacobians of the Rusanov, HLL, Steger-Warming and van Leer fluxes
+  (`sod1d_flux_jacobians`); those of Roe, HLLC and AUSM+ are left to
+  automatic differentiation (phase 13).
+- Input: `scheme.flux` takes the eight fluxes, `scheme.entropy_fix` the
+  parameter of Harten's fix (default 0.1, in [0, 1]); the differentiable mode
+  refuses the Godunov flux. `run.json` records the parameter.
+- Example cases `cases/toro_1.nml` to `cases/toro_5.nml`, the five Riemann
+  problems of Toro; the CI checks, solves exactly and runs them.
+- Tests of every flux: consistency, mirror symmetry, upwinding in supersonic
+  flow, the stationary contact, the Godunov flux of Sod's problem, the speeds
+  of Einfeldt et al., the smoothed Rusanov flux, and the Jacobians against
+  central differences; Toro's five tests with every flux (`test_toro`), with
+  reference errors, positivity in test 2 and the contact of test 5.
+- Post-processing: the fluxes on Sod's problem (convergence and error
+  against cost, in two panels, and a table on the finest mesh) and on Toro's
+  tests (table of errors, the entropy fix of Roe's flux in test 1, the
+  stationary contact of test 5), added to `docs/verification`; tables with
+  columns of names; figures with compared panels.
+- `docs/numerical-fluxes.md`, and the references of Rusanov and of Batten et
+  al.
 
 ### Changed
 
 - Checkpoints have the format 2, whose snapshots keep their conservation;
   checkpoints of version 0.1.0 (format 1) are refused with a message.
+- `spatial_residual` takes the flux and its parameters (`flux_options_t`)
+  instead of the smoothing parameter.
 
 ## [0.1.0] - 2026-12-02
 
