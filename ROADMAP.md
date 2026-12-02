@@ -37,8 +37,8 @@ resolution of discontinuities and cost). Flows with a variable cross-section
 | 5 | Post-processing and solution metrics | | done |
 | 6 | Numerical fluxes, including Godunov's | | done |
 | 7 | Second order and positivity preservation | v0.2.0 | done |
-| 8 | Implicit time integration | v0.3.0 | next |
-| 9 | Classic schemes of the CC-299 code | v0.4.0 | planned |
+| 8 | Implicit time integration | v0.3.0 | done |
+| 9 | Classic schemes of the CC-299 code | v0.4.0 | next |
 | 10 | Two gases | v0.5.0 | planned |
 | 11 | Verification campaign, documentation | v1.0.0 | planned |
 | 12 | Moving mesh (optional) | | planned |
@@ -368,6 +368,54 @@ Done, with these decisions and results:
 Tests: quadratic convergence of Newton's method; second order in time for
 $\theta = 1/2$; agreement with the explicit solution for small $\Delta t$;
 stability on Sod's problem with CFL > 1; block LU against a dense solve.
+
+Done, with these decisions and results:
+
+- `time.integrator = "theta"` with `time.theta` in $[1/2, 1]$, where the
+  method is A-stable: no CFL limit, and a prescribed step is accepted at any
+  CFL number. Newton's method starts from $𝐐^n$, damps its corrections
+  by halving (at most 10 times) while an iterate is not admissible, and stops
+  when $\max_{j,c} |R_{c,j}| / W_c$ is at most `time.newton_tolerance`
+  ($10^{-10}$), with $𝐖 = [\max \rho, \max(|m| + \rho a), \max E]^T$ from
+  $𝐐^n$. The last iterate $𝐐^\ast$ gives the step in conservation form
+  $𝐐^{n+1} = 𝐐^\ast - 𝐑(𝐐^\ast)$, whose fluxes through the ends
+  are those of $\mathcal L_{𝛍}(𝐐^\ast)$ and $\mathcal L_{𝛍}(𝐐^n)$, so
+  the conservation defect stays at rounding whatever the residual. A step
+  whose iterations fail is halved in the exploratory mode, as a step that
+  loses positivity; the differentiable mode stops and says why.
+- The linearized θ-method (`time.linearized`) takes the first Newton
+  iterate, with linearized fluxes through the ends, which keeps it
+  conservative; it is second order for $\theta = 1/2$ (a Rosenbrock method)
+  and refused in the differentiable mode.
+- The Jacobian is assembled face by face from the derivatives of the face
+  fluxes, so that its columns telescope as $\mathcal L_{𝛍}$ does:
+  analytic for constant reconstruction with Rusanov, HLL, Steger–Warming and
+  van Leer, and by forward differences of the face fluxes with coloring for
+  every scheme. A face flux depends on $2 n_g$ consecutive cells, so $2 n_g$
+  colors suffice (4 for MUSCL instead of the 5 that differences of the
+  residuals need), with colors of their own for the last $N \bmod 2 n_g$
+  cells of a periodic domain. `time.jacobian = "auto"` takes the analytic
+  one where it exists.
+- `block_banded` stores a block matrix inside its envelope, with the corners
+  of periodic boundaries in the last rows and columns, and factors it by a
+  block Doolittle LU without pivoting between blocks; the diagonal blocks
+  are inverted by Gauss–Jordan elimination with partial pivoting, and a
+  singular one is reported.
+- `run.json` records the Newton iterations (`newton`), and the checkpoints
+  (format 3) carry them, so a restart reproduces the run bit for bit.
+- Results ([docs/verification](docs/verification/README.md)): on the
+  density wave the observed orders in time are 0.99 for backward Euler and
+  2.00 for the trapezoidal rule, with the analytic Jacobian and with the
+  differences; Newton's method converges quadratically and takes 3.0 to 4.0
+  iterations per step on Sod's problem at first order up to CFL 20 (at most
+  5), with no halved step, a monotone density and a conservation defect
+  below $2.2 \cdot 10^{-14}$; with MUSCL the trapezoidal rule is the more
+  accurate at CFL 2 and oscillates at CFL 5 and 10, where backward Euler
+  stays within 6.5 % of the total variation of a monotone profile. On Sod's
+  problem the explicit integrators reach every error sooner: on 1600 cells
+  an implicit step costs 23 times a step of forward Euler at first order and
+  57 times one of SSP-RK3 with MUSCL (ratios of processor times, which vary
+  from run to run). `docs/implicit.md` gives the formulas.
 
 ### Phase 9: classic schemes of the CC-299 code
 
