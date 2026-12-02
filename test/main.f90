@@ -27,6 +27,7 @@ program tester
     use test_toro, only: collect_toro
     use test_reconstruction, only: collect_reconstruction
     use test_second_order, only: collect_second_order
+    use test_block_banded, only: collect_block_banded
     implicit none(type, external)
 
     type(testsuite_type), allocatable :: testsuites(:)
@@ -60,7 +61,8 @@ program tester
                  new_testsuite("output", collect_output), &
                  new_testsuite("simulation", collect_simulation), &
                  new_testsuite("toro", collect_toro), &
-                 new_testsuite("second_order", collect_second_order) &
+                 new_testsuite("second_order", collect_second_order), &
+                 new_testsuite("block_banded", collect_block_banded) &
                  ]
 
     do suite = 1, size(testsuites)
