@@ -1,10 +1,10 @@
 !> Command-line entry point of sod1d: dispatches to the commands of
-!> `sod1d_cli`. The simulation commands are added as the solver is built (see
-!> ROADMAP.md).
+!> `sod1d_cli`.
 program sod1d
     use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
     use sod1d_version, only: version_string
-    use sod1d_cli, only: check_command, exact_command, print_usage, get_argument
+    use sod1d_cli, only: check_command, exact_command, run_command, print_usage, &
+                         get_argument
     implicit none(type, external)
 
     character(len=:), allocatable :: command
@@ -21,6 +21,8 @@ program sod1d
         call check_command()
     case ("exact")
         call exact_command()
+    case ("run")
+        call run_command()
     case ("-h", "--help")
         call print_usage(output_unit)
     case ("-v", "--version")
