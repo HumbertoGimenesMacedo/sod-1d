@@ -333,6 +333,8 @@ The unit tests of
 [`test/test_reconstruction.f90`](../test/test_reconstruction.f90) check the
 limiters (symmetry, linear data, extrema, values), the exact reconstruction
 of linear data on uniform and sine meshes in the three sets of variables,
+that density and pressure multiplied by $10^{-3}$ or $10^3$ multiply the face
+states by the same factor with every limiter and every set of variables,
 that the positivity limiter leaves admissible states alone and restores the
 bounds of states near vacuum, and that its smooth version is never weaker.
 [`test/test_second_order.f90`](../test/test_second_order.f90) runs complete

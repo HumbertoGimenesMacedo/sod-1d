@@ -37,7 +37,8 @@ contains
                     new_unittest("positivity limiter leaves admissible states", test_untouched), &
                     new_unittest("positivity limiter restores the bounds", test_bounds), &
                     new_unittest("smooth positivity limiter: not weaker", test_smooth_limiter), &
-                    new_unittest("MUSCL face states near vacuum", test_near_vacuum) &
+                    new_unittest("MUSCL face states near vacuum", test_near_vacuum), &
+                    new_unittest("MUSCL does not depend on the scale", test_scale) &
                     ]
     end subroutine collect_reconstruction
 
@@ -324,5 +325,51 @@ contains
             end do
         end do
     end subroutine test_near_vacuum
+
+    !> Density and pressure multiplied by c, at the same velocity, multiply
+    !> the face states by c with every limiter and every set of variables,
+    !> without the positivity limiter (whose thresholds are absolute): the
+    !> parameter of the van Albada limiter scales with each variable. Here
+    !> c = 1e-3 and 1e3, on smooth data whose slopes are of the size of that
+    !> parameter, so that a parameter without the scale would change them.
+    subroutine test_scale(error)
+        type(error_type), allocatable, intent(out) :: error
+
+        integer, parameter :: n = 12, g = 2
+        integer, parameter :: sets(3) = [variables_conservative, variables_primitive, &
+                                         variables_characteristic]
+        real(wp), parameter :: factors(2) = [1.0e-3_wp, 1.0e3_wp]
+        real(wp), parameter :: pi = acos(-1.0_wp)
+        type(mesh_t) :: mesh
+        type(reconstruction_options_t) :: options
+        real(wp) :: q(3, 1 - g:n + g), at_left(3, 0:n + 1), at_right(3, 0:n + 1)
+        real(wp) :: scaled_left(3, 0:n + 1), scaled_right(3, 0:n + 1), x
+        integer :: v, i, k, j
+
+        call build_mesh(0.0_wp, 1.0_wp, n + 2*g, spacing_sine, 0.4_wp, mesh)
+        do j = 1 - g, n + g
+            x = mesh%centres(j + g)
+            q(:, j) = conservative_from_primitive([1.0_wp + 0.3_wp*sin(2.0_wp*pi*x), &
+                                                   0.5_wp*cos(2.0_wp*pi*x), &
+                                                   1.0_wp + 0.2_wp*cos(4.0_wp*pi*x)], gamma)
+        end do
+        do v = 1, size(sets)
+            do i = 1, size(limiters)
+                options = reconstruction_options_t(reconstruction_muscl, sets(v), limiters(i), &
+                                                   .false.)
+                call reconstruct(q, n, g, mesh%widths, gamma, options, at_left, at_right)
+                do k = 1, size(factors)
+                    call reconstruct(factors(k)*q, n, g, mesh%widths, gamma, options, &
+                                     scaled_left, scaled_right)
+                    call check_close(error, scaled_left/factors(k), at_left, 1.0e-12_wp, &
+                                     0.0_wp, "left face states")
+                    if (allocated(error)) return
+                    call check_close(error, scaled_right/factors(k), at_right, 1.0e-12_wp, &
+                                     0.0_wp, "right face states")
+                    if (allocated(error)) return
+                end do
+            end do
+        end do
+    end subroutine test_scale
 
 end module test_reconstruction
