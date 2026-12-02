@@ -27,6 +27,7 @@ module sod1d_config_io
     private
 
     public :: read_config, read_config_from_unit, write_config
+    public :: config_to_text, config_from_text
 
     !> Longest line of an input file and longest message of the run-time library.
     integer, parameter :: line_len = 1024, msg_len = 512
@@ -110,6 +111,7 @@ contains
         associate (mesh => config%mesh)
             write (unit, '(/, a)') "&mesh"
             call write_text(unit, "spacing", mesh%spacing)
+            call write_real(unit, "stretching", mesh%stretching)
             call write_real(unit, "x_min", mesh%x_min)
             call write_real(unit, "x_max", mesh%x_max)
             call write_integer(unit, "n_cells", mesh%n_cells)
@@ -151,9 +153,53 @@ contains
             call write_text(unit, "folder", output%folder)
             call write_integer(unit, "n_snapshots", output%n_snapshots)
             call write_integer(unit, "log_every", output%log_every)
+            call write_integer(unit, "checkpoint_every", output%checkpoint_every)
             write (unit, '(a)') "/"
         end associate
     end subroutine write_config
+
+    !> The configuration as the text of an input file (`write_config`), with
+    !> the lines separated by new-line characters; checkpoints store it.
+    function config_to_text(config) result(text)
+        type(simulation_config_t), intent(in) :: config     !! configuration
+        character(len=:), allocatable :: text               !! text of the input file
+
+        character(len=line_len) :: line
+        integer :: unit, stat
+
+        open (newunit=unit, status="scratch", action="readwrite", form="formatted")
+        call write_config(unit, config)
+        rewind (unit)
+        text = ""
+        do
+            read (unit, '(a)', iostat=stat) line
+            if (stat /= 0) exit
+            text = text//trim(line)//new_line("a")
+        end do
+        close (unit)
+    end function config_to_text
+
+    !> Reads a configuration from the text of an input file whose lines are
+    !> separated by new-line characters, as `config_to_text` writes it.
+    subroutine config_from_text(text, config, messages)
+        character(len=*), intent(in) :: text                !! text of the input file
+        type(simulation_config_t), intent(out) :: config    !! configuration read
+        type(message_list_t), intent(out) :: messages       !! problems found
+
+        integer :: unit, start, length
+
+        open (newunit=unit, status="scratch", action="readwrite", form="formatted")
+        start = 1
+        do while (start <= len(text))
+            length = index(text(start:), new_line("a")) - 1
+            if (length < 0) length = len(text) - start + 1
+            write (unit, '(a)') text(start:start + length - 1)
+            start = start + length + 1
+        end do
+        rewind (unit)
+        call read_config_from_unit(unit, config, messages)
+        close (unit)
+    end subroutine config_from_text
 
     !> Scans the file for the start and the end of each group.
     !>
@@ -422,14 +468,15 @@ contains
         character(len=*), parameter :: group = "mesh"
         character(len=*), parameter :: text_variables(*) = [character(len=7) :: "spacing"]
         character(len=name_len) :: spacing
-        real(wp) :: x_min, x_max
+        real(wp) :: stretching, x_min, x_max
         integer :: n_cells
-        namelist /mesh/ spacing, x_min, x_max, n_cells
+        namelist /mesh/ spacing, stretching, x_min, x_max, n_cells
         character(len=msg_len) :: msg
         character(len=:), allocatable :: record
         integer :: stat, k
 
         spacing = values%spacing
+        stretching = values%stretching
         x_min = values%x_min
         x_max = values%x_max
         n_cells = values%n_cells
@@ -446,6 +493,7 @@ contains
         end do
 
         values%spacing = normalized(spacing)
+        values%stretching = stretching
         values%x_min = x_min
         values%x_max = x_max
         values%n_cells = n_cells
@@ -618,8 +666,8 @@ contains
         character(len=*), parameter :: group = "output"
         character(len=*), parameter :: text_variables(*) = [character(len=6) :: "folder"]
         character(len=path_len) :: folder
-        integer :: n_snapshots, log_every
-        namelist /output/ folder, n_snapshots, log_every
+        integer :: n_snapshots, log_every, checkpoint_every
+        namelist /output/ folder, n_snapshots, log_every, checkpoint_every
         character(len=msg_len) :: msg
         character(len=:), allocatable :: record
         integer :: stat, k
@@ -627,6 +675,7 @@ contains
         folder = values%folder
         n_snapshots = values%n_snapshots
         log_every = values%log_every
+        checkpoint_every = values%checkpoint_every
 
         if (in_file) then
             rewind (unit)
@@ -642,6 +691,7 @@ contains
         values%folder = adjustl(folder)
         values%n_snapshots = n_snapshots
         values%log_every = log_every
+        values%checkpoint_every = checkpoint_every
     end subroutine read_output
 
     !> Name of a group (letters, digits and underscores) starting at `start`.

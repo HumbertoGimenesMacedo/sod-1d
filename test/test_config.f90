@@ -167,6 +167,16 @@ contains
         config = simulation_config_t()
         config%mesh%n_cells = 0
         call expect_message(error, config, "mesh.n_cells = 0")
+        if (allocated(error)) return
+        config = simulation_config_t()
+        config%mesh%stretching = 0.5_wp
+        call expect_message(error, config, "used only with mesh.spacing")
+        if (allocated(error)) return
+        config%mesh%spacing = "sine"
+        call expect_valid(error, config)
+        if (allocated(error)) return
+        config%mesh%stretching = -1.0_wp
+        call expect_message(error, config, "mesh.stretching = -1.0: must lie in (-1, 1)")
     end subroutine test_mesh_checks
 
     !> Known problem; x0 inside the domain; positive density and pressure.
@@ -192,6 +202,12 @@ contains
         if (allocated(error)) return
         config = simulation_config_t()
         config%initial_condition%right(2) = -1.0e3_wp
+        call expect_valid(error, config)
+        if (allocated(error)) return
+        ! x0 is not used by the density wave, so it is not checked.
+        config = simulation_config_t()
+        config%initial_condition%problem = "density_wave"
+        config%initial_condition%x0 = 7.0_wp
         call expect_valid(error, config)
     end subroutine test_initial_condition_checks
 
@@ -298,6 +314,9 @@ contains
         if (allocated(error)) return
         config%output%log_every = 0
         call expect_valid(error, config)
+        if (allocated(error)) return
+        config%output%checkpoint_every = -2
+        call expect_message(error, config, "output.checkpoint_every = -2")
     end subroutine test_output_checks
 
     !> Problems in several groups are all reported, one message each.
