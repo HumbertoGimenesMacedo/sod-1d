@@ -25,6 +25,7 @@ program tester
     use test_output, only: collect_output
     use test_simulation, only: collect_simulation
     use test_toro, only: collect_toro
+    use test_reconstruction, only: collect_reconstruction
     implicit none(type, external)
 
     type(testsuite_type), allocatable :: testsuites(:)
@@ -53,6 +54,7 @@ program tester
                  new_testsuite("initial_conditions", collect_initial_conditions), &
                  new_testsuite("numerical_flux", collect_numerical_flux), &
                  new_testsuite("spatial_operator", collect_spatial_operator), &
+                 new_testsuite("reconstruction", collect_reconstruction), &
                  new_testsuite("diagnostics", collect_diagnostics), &
                  new_testsuite("output", collect_output), &
                  new_testsuite("simulation", collect_simulation), &
