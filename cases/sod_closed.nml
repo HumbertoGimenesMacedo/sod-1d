@@ -1,0 +1,24 @@
+! Sod's problem in a closed tube: the gas of Sod's problem between two walls,
+! run past the reflections of the waves at the ends. The shock reaches the
+! right wall at t = 0.285 and reflects; the exact solution holds until the
+! reflected shock meets the contact, t = 0.406819, so the errors are reported
+! for the snapshots before that time. Mass and energy stay constant to
+! rounding, and the walls change the momentum by the pressure forces.
+
+&mesh
+    n_cells = 400
+/
+
+&boundary
+    left = "reflective"
+    right = "reflective"
+/
+
+&time
+    t_final = 2.0
+/
+
+&output
+    folder = "results/sod_closed"
+    n_snapshots = 20
+/

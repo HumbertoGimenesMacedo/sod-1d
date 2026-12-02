@@ -326,7 +326,11 @@ contains
         type(error_type), allocatable, intent(out) :: error
 
         character(len=*), parameter :: cases(*) = [character(len=28) :: &
-                                                   "cases/sod.nml", "cases/cc299_ratio_10.nml"]
+                                                   "cases/sod.nml", "cases/cc299_ratio_10.nml", &
+                                                   "cases/sod_closed.nml", &
+                                                   "cases/woodward_colella.nml", &
+                                                   "cases/shu_osher.nml", &
+                                                   "cases/density_wave.nml"]
         type(simulation_config_t) :: config
         type(message_list_t) :: messages
         logical :: exists

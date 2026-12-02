@@ -68,11 +68,29 @@ jobs:
             fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- check "$case" > /dev/null || exit 1
           done
 
-      - name: Exact solution of the example cases
+      - name: Exact solution of the example cases that have one
         run: |
-          for case in cases/*.nml; do
+          for case in cases/sod.nml cases/cc299_ratio_10.nml cases/density_wave.nml; do
             fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- exact "$case" output.folder=build/ci/exact > /dev/null || exit 1
           done
+          fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- exact cases/sod_closed.nml time.t_final=0.4 output.folder=build/ci/exact > /dev/null
+
+      - name: Run the example cases
+        run: |
+          for case in cases/*.nml; do
+            name=$(basename "$case" .nml)
+            fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- run "$case" output.folder="build/ci/run/$name" output.log_every=0 || exit 1
+            python -m json.tool "build/ci/run/$name/run.json" > /dev/null || exit 1
+          done
+
+      - name: Restart a run from its checkpoint
+        run: |
+          if fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- run cases/sod.nml time.max_steps=100 output.checkpoint_every=50 output.folder=build/ci/restart; then
+            echo "::error::the run was expected to stop at time.max_steps"
+            exit 1
+          fi
+          fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- run cases/sod.nml --restart build/ci/restart/checkpoint.bin output.folder=build/ci/restart
+          python -c "import json, sys; d = json.load(open('build/ci/restart/run.json')); sys.exit(d['status'] != 'completed' or d['restart']['step'] != 100)"
 
   windows:
     name: windows, gfortran (MSYS2), f2018, ${{ matrix.profile }}
@@ -117,10 +135,17 @@ jobs:
             fpm run --profile ${{ matrix.profile }} --flag "${{ matrix.flags }}" -- check "$case" > /dev/null || exit 1
           done
 
-      - name: Exact solution of the example cases
+      - name: Exact solution of the example cases that have one
+        run: |
+          for case in cases/sod.nml cases/cc299_ratio_10.nml cases/density_wave.nml; do
+            fpm run --profile ${{ matrix.profile }} --flag "${{ matrix.flags }}" -- exact "$case" output.folder=build/ci/exact > /dev/null || exit 1
+          done
+
+      - name: Run the example cases
         run: |
           for case in cases/*.nml; do
-            fpm run --profile ${{ matrix.profile }} --flag "${{ matrix.flags }}" -- exact "$case" output.folder=build/ci/exact > /dev/null || exit 1
+            name=$(basename "$case" .nml)
+            fpm run --profile ${{ matrix.profile }} --flag "${{ matrix.flags }}" -- run "$case" output.folder="build/ci/run/$name" output.log_every=0 || exit 1
           done
 
   formatting:
