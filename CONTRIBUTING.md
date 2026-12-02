@@ -82,6 +82,16 @@ Numerics:
   input and output.
 - No magic numbers: tolerances and parameters are named constants or input
   parameters.
+- A value that may be NaN is tested with `ieee_is_nan` or `ieee_is_finite`
+  before any relational operator: comparing a NaN raises the invalid exception,
+  which the debug profile traps, and `.and.` does not short-circuit, so
+  `ok .and. x <= 1` still compares `x`. Use nested `if`s.
+
+Compilers:
+
+- Arrays of a derived type with an allocatable character component, such as
+  `string_t`, are enlarged with `append_string` (or element by element), never
+  with `list = [list, item]`, which loses the strings with gfortran 13.
 
 Style:
 

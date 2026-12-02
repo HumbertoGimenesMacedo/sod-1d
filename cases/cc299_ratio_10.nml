@@ -1,0 +1,34 @@
+! Shock tube of the CC-299 course project (legacy/matlab), in SI units: a tube
+! of 2000 m filled with air at rest, the standard atmosphere on the right and,
+! on the left, the same temperature with ten times the pressure; final time
+! 1 s. The reference density and pressure are those of the legacy code,
+! rho_ref = 1.225 kg/m^3 and p_ref = gamma p_atm, so that the velocity scale is
+! the speed of sound of the atmosphere.
+
+&physics
+    gamma = 1.4
+    units = "si"
+    density_ref = 1.225         ! kg/m^3
+    pressure_ref = 141855.0     ! Pa
+/
+
+&mesh
+    x_min = 0.0                 ! m
+    x_max = 2000.0
+    n_cells = 3000
+/
+
+&initial_condition
+    problem = "riemann"
+    x0 = 1000.0                 ! m
+    left = 12.25, 0.0, 1013250.0    ! kg/m^3, m/s, Pa
+    right = 1.225, 0.0, 101325.0
+/
+
+&time
+    t_final = 1.0               ! s
+/
+
+&output
+    folder = "results/cc299_ratio_10"
+/

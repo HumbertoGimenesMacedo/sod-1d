@@ -62,6 +62,12 @@ jobs:
       - name: Run the program
         run: fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- --version
 
+      - name: Check the example cases
+        run: |
+          for case in cases/*.nml; do
+            fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- check "$case" > /dev/null || exit 1
+          done
+
   windows:
     name: windows, gfortran (MSYS2), f2018, ${{ matrix.profile }}
     runs-on: windows-2025
@@ -98,6 +104,12 @@ jobs:
 
       - name: Run the program
         run: fpm run --profile ${{ matrix.profile }} --flag "${{ matrix.flags }}" -- --version
+
+      - name: Check the example cases
+        run: |
+          for case in cases/*.nml; do
+            fpm run --profile ${{ matrix.profile }} --flag "${{ matrix.flags }}" -- check "$case" > /dev/null || exit 1
+          done
 
   formatting:
     name: Formatting (fprettify, ruff)

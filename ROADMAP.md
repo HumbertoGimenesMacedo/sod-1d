@@ -31,8 +31,8 @@ resolution of discontinuities and cost). Flows with a variable cross-section
 |---|---|---|---|
 | 0 | Repository setup | | done |
 | 1 | Physical core | | done |
-| 2 | Input | | next |
-| 3 | Exact solutions: Riemann problem, shock reflection, shock-tube relation | | planned |
+| 2 | Input | | done |
+| 3 | Exact solutions: Riemann problem, shock reflection, shock-tube relation | | next |
 | 4 | First complete solver (first order), open and closed tubes | v0.1.0 | planned |
 | 5 | Post-processing and solution metrics | | planned |
 | 6 | Numerical fluxes, including Godunov's | | planned |
@@ -109,16 +109,27 @@ converge to the exact ones as $\varepsilon \to 0$.
 
 ### Phase 2: input
 
-- `config`: namelist groups `&physics`, `&mesh`, `&initial_condition`,
-  `&boundary`, `&scheme`, `&time`, `&output` read into `simulation_config`,
-  with documented defaults; the groups gain options as the phases advance.
+- `config` and `config_io`: namelist groups `&physics`, `&mesh`,
+  `&initial_condition`, `&boundary`, `&scheme`, `&time`, `&output` read into
+  `simulation_config_t`, with the defaults of Sod's problem documented in
+  `docs/input.md`; the groups gain options as the phases advance. A scan of
+  the file reports unknown, repeated and unclosed groups and text outside the
+  groups, with their line numbers. The configuration is written back as an
+  input file that reads to the same configuration.
 - Validation with clear messages ($\gamma > 1$, $\rho > 0$, $p > 0$, CFL
   within the limit of the integrator, invalid combinations, rules of the
-  differentiable mode).
-- Parameters overridable from the command line (convergence studies).
-- `nondim`: conversion to and from dimensionless variables.
+  differentiable mode); every problem is reported at once.
+- Parameters overridable from the command line as `group.name=value`
+  (convergence studies).
+- `nondim`: reference scales and conversion to and from dimensionless
+  variables; input in dimensionless or SI units.
+- Command `sod1d check`, which validates an input file and prints the
+  complete configuration.
 
-Tests: valid and invalid input files; every expected error is detected.
+Tests: defaults, every validation rule, reading of valid and malformed files,
+overrides of numbers, arrays and strings, configurations written and read
+back, the example cases of `cases/`, the shortest decimal form of reals and
+the reference scales.
 
 ### Phase 3: exact solutions
 

@@ -46,6 +46,18 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   round trips of the conversions, Jacobians against central differences,
   homogeneity of the flux, A R = R Lambda and L R = I on nine states (from Sod,
   Lax, Toro and Leblanc), with shared helpers in `test/test_utils.f90`.
+- Input (phase 2): configuration in namelist groups with the defaults of Sod's
+  problem (`sod1d_config`), reading with a scan that reports unknown, repeated
+  and unclosed groups and text outside the groups by line, writing of the
+  complete configuration (`sod1d_config_io`), validation that reports every
+  problem at once, command-line overrides `group.name=value`, reference scales
+  for input in SI units (`sod1d_nondim`), string utilities with the shortest
+  decimal form of reals (`sod1d_strings`) and a message list
+  (`sod1d_messages`).
+- Command `sod1d check FILE [GROUP.NAME=VALUE ...]`.
+- Example cases `cases/sod.nml` and `cases/cc299_ratio_10.nml` (the course
+  project in SI units), checked in the CI.
+- Reference of the input files, `docs/input.md`.
 
 ### Changed
 
