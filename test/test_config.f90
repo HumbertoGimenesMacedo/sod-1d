@@ -243,8 +243,20 @@ contains
         call expect_message(error, config, "scheme.mode")
         if (allocated(error)) return
         config = simulation_config_t()
-        config%scheme%flux = "hllc"
-        call expect_message(error, config, "scheme.flux = ""hllc"": must be one of: rusanov")
+        config%scheme%flux = "hlle"
+        call expect_message(error, config, "scheme.flux = ""hlle"": must be one of: rusanov, "// &
+                            "hll, hllc, roe, godunov, steger_warming, van_leer, ausm_plus")
+        if (allocated(error)) return
+        config = simulation_config_t()
+        config%scheme%entropy_fix = 1.5_wp
+        call expect_message(error, config, "scheme.entropy_fix = 1.5: must lie in [0, 1]")
+        if (allocated(error)) return
+        config = simulation_config_t()
+        config%scheme%mode = "differentiable"
+        config%scheme%smoothing = 1.0e-3_wp
+        config%time%dt = 1.0e-3_wp
+        config%scheme%flux = "godunov"
+        call expect_message(error, config, "the Godunov flux is not differentiable")
         if (allocated(error)) return
         config = simulation_config_t()
         config%scheme%reconstruction = "muscl"

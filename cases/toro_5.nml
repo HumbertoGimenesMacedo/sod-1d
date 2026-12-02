@@ -1,0 +1,29 @@
+! Toro's test 5: test 3 in the frame of its contact (both states move at
+! u = -19.59745), so the contact is nearly at rest. The fluxes that resolve a
+! stationary contact (Godunov, Roe, HLLC, AUSM+) keep it within a few cells;
+! the others smear it.
+!
+! Toro solves his five tests on [0, 1] with 100 cells, transmissive ends and
+! the CFL number 0.9 (E. F. Toro, Riemann Solvers and Numerical Methods for
+! Fluid Dynamics, 3rd ed., Springer, 2009). The flux is chosen on the command
+! line, for example: sod1d run cases/toro_5.nml scheme.flux=hllc
+
+&mesh
+    n_cells = 100
+/
+
+&initial_condition
+    problem = "riemann"
+    x0 = 0.8
+    left = 1.0, -19.59745, 1000.0        ! density, velocity, pressure
+    right = 1.0, -19.59745, 0.01
+/
+
+&time
+    cfl = 0.9
+    t_final = 0.012
+/
+
+&output
+    folder = "results/toro_5"
+/

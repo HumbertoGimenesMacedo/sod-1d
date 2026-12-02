@@ -7,7 +7,7 @@ module test_spatial_operator
     use sod1d_state, only: new_state
     use sod1d_boundary, only: apply_boundary, boundary_transmissive, boundary_periodic, &
                               boundary_reflective
-    use sod1d_numerical_flux, only: rusanov_flux
+    use sod1d_numerical_flux, only: rusanov_flux, flux_options_t, flux_rusanov
     use sod1d_spatial_operator, only: spatial_residual
     use sod1d_time_step_control, only: largest_rate, next_step, admissible, landing_tolerance
     use testdrive, only: new_unittest, unittest_type, error_type, check, test_failed
@@ -54,8 +54,8 @@ contains
             do k = 1, size(kinds)
                 call new_state(spread(state, 2, 16), 1, q)
                 call apply_boundary(q, 16, 1, kinds(k), kinds(k), no_state, no_state)
-                call spatial_residual(q, 16, 1, mesh%widths, gamma, 1.0e-3_wp, residual, &
-                                      end_fluxes)
+                call spatial_residual(q, 16, 1, mesh%widths, gamma, &
+                                      flux_options_t(flux_rusanov, 1.0e-3_wp), residual, end_fluxes)
                 call check_close(error, residual, spread(no_state, 2, 16), 0.0_wp, 0.0_wp, &
                                  "residual")
                 if (allocated(error)) return
@@ -83,7 +83,7 @@ contains
         call new_state(cells, 1, q)
         call apply_boundary(q, n, 1, boundary_reflective, boundary_transmissive, no_state, &
                             no_state)
-        call spatial_residual(q, n, 1, mesh%widths, gamma, 0.0_wp, residual, end_fluxes)
+        call spatial_residual(q, n, 1, mesh%widths, gamma, flux_options_t(), residual, end_fluxes)
         call check_close(error, end_fluxes(:, 1), rusanov_flux(q(:, 0), q(:, 1), gamma, &
                                                                0.0_wp), &
                          0.0_wp, 0.0_wp, "flux at x_min")
@@ -121,7 +121,7 @@ contains
         call new_state(cells, 1, q)
         call apply_boundary(q, 6, 1, boundary_transmissive, boundary_transmissive, no_state, &
                             no_state)
-        call spatial_residual(q, 6, 1, mesh%widths, gamma, 0.0_wp, residual, end_fluxes)
+        call spatial_residual(q, 6, 1, mesh%widths, gamma, flux_options_t(), residual, end_fluxes)
         call check_close(error, residual(:, [1, 2, 5, 6]), spread(no_state, 2, 4), 0.0_wp, &
                          0.0_wp, "cells away from the jump")
         if (allocated(error)) return

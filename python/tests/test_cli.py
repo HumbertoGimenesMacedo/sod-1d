@@ -41,5 +41,8 @@ def test_quick_regeneration(tmp_path):
     )
     names = {p.name for p in written}
     assert {"sod_profiles.png", "sod_convergence.tex", "sod_metrics.md", "README.md"} <= names
+    assert {"fluxes_sod_convergence.png", "fluxes_sod.md", "toro_errors.tex"} <= names
     readme = (tmp_path / "out" / "README.md").read_text()
     assert "## Closed tube" in readme and "sod_closed_xt.png" in readme
+    # The Roe flux fails in Toro's test 2; the study reports it and goes on.
+    assert "## Toro's tests" in readme and "the Roe flux stops in test 2" in readme

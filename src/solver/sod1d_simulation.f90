@@ -45,6 +45,7 @@ module sod1d_simulation
                                         problem_woodward_colella, problem_shu_osher, &
                                         problem_density_wave
     use sod1d_spatial_operator, only: spatial_residual
+    use sod1d_numerical_flux, only: flux_options_t, flux_kind
     use sod1d_time_step_control, only: largest_rate, next_step, admissible, landing_tolerance
     use sod1d_diagnostics, only: totals, error_norms, minimum_density_pressure
     use sod1d_exact_solution, only: exact_solution_t, prepare_exact_solution, exact_averages
@@ -109,7 +110,8 @@ contains
         type(run_info_t) :: info
         real(wp), allocatable :: q(:, :), cells(:, :), widths(:), residual(:, :), q_new(:, :)
         real(wp), allocatable :: t_out(:)
-        real(wp) :: t_ref, t_final, dt, step, rate, limit, gamma, smoothing
+        real(wp) :: t_ref, t_final, dt, step, rate, limit, gamma
+        type(flux_options_t) :: flux
         real(wp) :: end_fluxes(3, 2), fixed(3, 2), minima(2)
         character(len=:), allocatable :: config_text, folder, text
         integer :: n, n_ghost, n_snapshots, left_kind, right_kind, next, attempt, k, j
@@ -128,7 +130,8 @@ contains
         scales = reference_scales_of(config)
         t_ref = time_scale(scales)
         gamma = config%physics%gamma
-        smoothing = config%scheme%smoothing
+        flux = flux_options_t(flux_kind(config%scheme%flux), config%scheme%smoothing, &
+                              config%scheme%entropy_fix)
         differentiable = config%scheme%mode == "differentiable"
         prescribed = config%time%dt > 0.0_wp
         dt = config%time%dt/t_ref
@@ -219,7 +222,7 @@ contains
 
             call info%timers(timer_operator)%start()
             call apply_boundary(q, n, n_ghost, left_kind, right_kind, fixed(:, 1), fixed(:, 2))
-            call spatial_residual(q, n, n_ghost, widths, gamma, smoothing, residual, end_fluxes)
+            call spatial_residual(q, n, n_ghost, widths, gamma, flux, residual, end_fluxes)
             call info%timers(timer_operator)%stop()
 
             rate = largest_rate(q(:, 1:n), widths, gamma)

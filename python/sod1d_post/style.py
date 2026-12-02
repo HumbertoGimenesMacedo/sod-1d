@@ -75,6 +75,43 @@ LABELS: dict[str, tuple[str, str]] = {
     "density_wave": ("Density wave", "Onda de densidade"),
     "woodward_colella": ("Woodward-Colella blast waves", "Ondas de explosão de Woodward-Colella"),
     "shu_osher": ("Shu-Osher problem", "Problema de Shu-Osher"),
+    "toro_test": ("Toro's test {k}", "Teste {k} de Toro"),
+    "title_flux_convergence": (
+        r"{case}: error of $\rho$ in $L^1$ with each flux",
+        r"{case}: erro de $\rho$ em $L^1$ com cada fluxo",
+    ),
+    "title_flux_cost": (
+        "{case}: error against cost with each flux",
+        "{case}: erro contra custo com cada fluxo",
+    ),
+    "smearing_fluxes": ("fluxes that smear contacts", "fluxos que espalham contatos"),
+    "resolving_fluxes": ("fluxes that resolve contacts", "fluxos que resolvem contatos"),
+    "sonic_density": ("density near the sonic point", "densidade perto do ponto sônico"),
+    "sonic_velocity": ("velocity near the sonic point", "velocidade perto do ponto sônico"),
+    "contact_and_shock": ("contact and shock", "contato e choque"),
+    "no_entropy_fix": ("Roe, no entropy fix", "Roe, sem correção de entropia"),
+    "entropy_fix": ("Roe, entropy fix {delta}", "Roe, correção de entropia {delta}"),
+    "title_entropy_fix": (
+        "{case}: Roe's flux and the entropy fix",
+        "{case}: o fluxo de Roe e a correção de entropia",
+    ),
+    "title_stationary_contact": (
+        "{case}: the nearly stationary contact",
+        "{case}: o contato quase estacionário",
+    ),
+}
+
+#: Names of the numerical fluxes in the figures and in the tables (LaTeX,
+#: Markdown), by their names in the input.
+FLUX_NAMES: dict[str, tuple[str, str]] = {
+    "rusanov": ("Rusanov", "Rusanov"),
+    "hll": ("HLL", "HLL"),
+    "hllc": ("HLLC", "HLLC"),
+    "roe": ("Roe", "Roe"),
+    "godunov": ("Godunov", "Godunov"),
+    "steger_warming": ("Steger--Warming", "Steger–Warming"),
+    "van_leer": ("van Leer", "van Leer"),
+    "ausm_plus": ("AUSM+", "AUSM+"),
 }
 
 

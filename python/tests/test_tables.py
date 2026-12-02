@@ -39,3 +39,16 @@ def test_written_files(tmp_path):
     paths = write_table(table, tmp_path / "t")
     assert [p.suffix for p in paths] == [".tex", ".md"]
     assert "1.23" in paths[1].read_text()
+
+
+def test_text_column():
+    table = Table([Column("flux", "flux", "text"), Column("$e$", "e", "sci")])
+    table.add_row([("Steger--Warming", "Steger–Warming"), 2.5e-3])
+    table.add_row(["Roe", None])
+    latex = table.latex().splitlines()
+    assert latex[0] == r"\begin{tabular}{lr}"
+    assert latex[4] == r"Steger--Warming & $2.50 \times 10^{-3}$ \\"
+    assert latex[5] == r"Roe & --- \\"
+    markdown = table.markdown().splitlines()
+    assert markdown[1] == "|:---|---:|"
+    assert markdown[2:] == ["| Steger–Warming | 2.50e-3 |", "| Roe | — |"]

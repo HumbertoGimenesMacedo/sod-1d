@@ -47,7 +47,10 @@ module sod1d_config
                                                           "periodic", "dirichlet"]
     character(len=*), parameter :: mode_choices(*) = [character(len=14) :: &
                                                       "exploratory", "differentiable"]
-    character(len=*), parameter :: flux_choices(*) = [character(len=7) :: "rusanov"]
+    character(len=*), parameter :: flux_choices(*) = [character(len=14) :: &
+                                                      "rusanov", "hll", "hllc", "roe", &
+                                                      "godunov", "steger_warming", &
+                                                      "van_leer", "ausm_plus"]
     character(len=*), parameter :: reconstruction_choices(*) = [character(len=8) :: &
                                                                 "constant"]
     character(len=*), parameter :: integrator_choices(*) = [character(len=13) :: &
@@ -91,6 +94,7 @@ module sod1d_config
         character(len=name_len) :: flux = "rusanov"            !! numerical flux
         character(len=name_len) :: reconstruction = "constant" !! reconstruction
         real(wp) :: smoothing = 0.0_wp  !! smoothing parameter of the smooth operations
+        real(wp) :: entropy_fix = 0.1_wp  !! Harten's delta over |u~| + a~ (Roe flux)
     end type scheme_config_t
 
     !> Group `&time`: time integration.
@@ -199,6 +203,7 @@ contains
                a%scheme%flux == b%scheme%flux .and. &
                a%scheme%reconstruction == b%scheme%reconstruction .and. &
                same_real(a%scheme%smoothing, b%scheme%smoothing) .and. &
+               same_real(a%scheme%entropy_fix, b%scheme%entropy_fix) .and. &
                a%time%integrator == b%time%integrator .and. &
                same_real(a%time%t_final, b%time%t_final) .and. &
                same_real(a%time%cfl, b%time%cfl) .and. &
@@ -334,6 +339,16 @@ contains
                     call messages%add(real_item("scheme.smoothing", scheme%smoothing)// &
                                       ": must be positive in the differentiable mode")
                 end if
+            end if
+            if (scheme%mode == "differentiable" .and. scheme%flux == "godunov") &
+                call messages%add("scheme.flux = ""godunov"": the Godunov flux is not "// &
+                                  "differentiable, so it cannot be used in the "// &
+                                  "differentiable mode")
+            call check_finite(messages, "scheme.entropy_fix", scheme%entropy_fix, ok)
+            if (ok) then
+                if (scheme%entropy_fix < 0.0_wp .or. scheme%entropy_fix > 1.0_wp) &
+                    call messages%add(real_item("scheme.entropy_fix", scheme%entropy_fix)// &
+                                      ": must lie in [0, 1]")
             end if
         end associate
     end subroutine validate_scheme
