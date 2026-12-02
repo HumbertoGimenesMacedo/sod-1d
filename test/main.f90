@@ -10,6 +10,12 @@ program tester
     use test_nondim, only: collect_nondim
     use test_config, only: collect_config
     use test_config_io, only: collect_config_io
+    use test_quadrature, only: collect_quadrature
+    use test_exact_riemann, only: collect_exact_riemann
+    use test_shock_reflection, only: collect_shock_reflection
+    use test_exact_averages, only: collect_exact_averages
+    use test_shock_tube_relation, only: collect_shock_tube_relation
+    use test_files, only: collect_files
     implicit none(type, external)
 
     type(testsuite_type), allocatable :: testsuites(:)
@@ -26,7 +32,13 @@ program tester
                  new_testsuite("strings", collect_strings), &
                  new_testsuite("nondim", collect_nondim), &
                  new_testsuite("config", collect_config), &
-                 new_testsuite("config_io", collect_config_io) &
+                 new_testsuite("config_io", collect_config_io), &
+                 new_testsuite("quadrature", collect_quadrature), &
+                 new_testsuite("exact_riemann", collect_exact_riemann), &
+                 new_testsuite("shock_reflection", collect_shock_reflection), &
+                 new_testsuite("exact_averages", collect_exact_averages), &
+                 new_testsuite("shock_tube_relation", collect_shock_tube_relation), &
+                 new_testsuite("files", collect_files) &
                  ]
 
     do suite = 1, size(testsuites)
