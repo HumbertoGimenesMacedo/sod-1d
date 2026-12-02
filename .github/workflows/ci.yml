@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -61,6 +61,43 @@ jobs:
 
       - name: Run the program
         run: fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- --version
+
+  windows:
+    name: windows, gfortran (MSYS2), f2018, ${{ matrix.profile }}
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { profile: debug, flags: "-std=f2018 -fcheck=all -ffpe-trap=invalid,zero,overflow" }
+          - { profile: release, flags: "-std=f2018" }
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MSYS2 with gfortran, fpm and git
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: git
+          pacboy: gcc-fortran:p fpm:p
+
+      - name: Show the tool versions
+        run: |
+          gfortran --version
+          fpm --version
+
+      - name: Build
+        run: fpm build --profile ${{ matrix.profile }} --flag "${{ matrix.flags }}"
+
+      - name: Test
+        run: fpm test --profile ${{ matrix.profile }} --flag "${{ matrix.flags }}"
+
+      - name: Run the program
+        run: fpm run --profile ${{ matrix.profile }} --flag "${{ matrix.flags }}" -- --version
 
   formatting:
     name: Formatting (fprettify, ruff)
