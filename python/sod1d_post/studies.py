@@ -40,7 +40,7 @@ from .metrics import (
     wave_windows,
 )
 from .results import VARIABLES, Run, Solution, read_run, read_solution
-from .style import FLUX_NAMES, Style, save
+from .style import FLUX_NAMES, LIMITER_NAMES, Style, save
 from .tables import Column, Table, convergence_table, write_table
 
 
@@ -124,17 +124,48 @@ class Resolutions:
     xt_snapshots: int
     profile_cells: int
     reference_cells: int
+    leblanc: tuple[int, ...]
 
 
 #: The studies of docs/verification, and a quick version for the tests.
-FULL = Resolutions((100, 200, 400, 800, 1600), (50, 100, 200, 400, 800), 1600, 40, 200, 800, 12800)
-QUICK = Resolutions((50, 100, 200), (25, 50, 100), 200, 8, 20, 200, 800)
+FULL = Resolutions(
+    (100, 200, 400, 800, 1600),
+    (50, 100, 200, 400, 800),
+    1600,
+    40,
+    200,
+    800,
+    12800,
+    (450, 900, 1800, 3600),
+)
+QUICK = Resolutions((50, 100, 200), (25, 50, 100), 200, 8, 20, 200, 800, (225, 450))
 
 #: The numerical fluxes, by their names in the input: those that smear the
 #: contacts and those that resolve a stationary contact exactly.
 SMEARING = ("rusanov", "hll", "steger_warming", "van_leer")
 RESOLVING = ("godunov", "roe", "hllc", "ausm_plus")
 FLUXES = SMEARING + RESOLVING
+
+#: The slope limiters of MUSCL, by their names in the input, the smooth one
+#: first.
+LIMITERS = ("van_albada", "minmod", "mc", "superbee", "van_leer")
+
+#: The second-order scheme of the studies: MUSCL in primitive variables with
+#: the van Albada limiter and the positivity limiter (the defaults), the HLLC
+#: flux and SSP-RK3 under the CFL number 0.45; and the first-order scheme it
+#: is compared with: the HLLC flux and forward Euler, under the CFL number of
+#: the case unless the study sets one.
+SECOND_ORDER = (
+    "scheme.reconstruction=muscl",
+    "scheme.flux=hllc",
+    "time.integrator=ssp_rk3",
+    "time.cfl=0.45",
+)
+FIRST_ORDER = (
+    "scheme.reconstruction=constant",
+    "scheme.flux=hllc",
+    "time.integrator=forward_euler",
+)
 
 
 @dataclass
@@ -431,7 +462,18 @@ def regenerate(
         )
     )
 
-    sections += _flux_studies(solver, work, res, sod, figure, table, language)
+    flux_sections, flux_runs, toro = _flux_studies(solver, work, res, sod, figure, table, language)
+    sections += flux_sections
+    sections += _second_order_studies(
+        solver,
+        work,
+        res,
+        flux_runs["hllc"],
+        {k: toro[k, "hllc"] for k in range(1, 6)},
+        figure,
+        table,
+        language,
+    )
 
     if "report" in kinds:
         written.append(_write_readme(output, sections, quick))
@@ -446,8 +488,10 @@ def _flux_studies(
     figure: Callable,
     table: Callable,
     language: str,
-) -> list[Section]:
-    """The numerical fluxes on Sod's problem and on Toro's five tests."""
+) -> tuple[list[Section], dict[str, list[Run]], dict[tuple[int, str], Run]]:
+    """The numerical fluxes on Sod's problem and on Toro's five tests; returns
+    the sections, the runs of Sod's problem by flux and those of Toro's tests
+    by test and flux."""
     text = Style(language=language).text
     sod_case = text("sod")
     runs = {"rusanov": list(rusanov)}
@@ -618,7 +662,610 @@ def _flux_studies(
             [table("toro_errors", _toro_table(toro, language))],
         )
     )
+    return sections, runs, toro
+
+
+def _second_order_studies(
+    solver: Solver,
+    work: Path,
+    res: Resolutions,
+    first_sod: Sequence[Run],
+    first_toro: dict[int, Run],
+    figure: Callable,
+    table: Callable,
+    language: str,
+) -> list[Section]:
+    """MUSCL with SSP-RK3 against the first-order scheme with the same flux:
+    the density wave, Sod's problem (also with every limiter), Leblanc's shock
+    tube, Toro's tests and the problems without an exact solution.
+    ``first_sod`` are the runs of Sod's problem with the HLLC flux on the
+    meshes of the studies, ``first_toro`` those of Toro's tests."""
+    text = Style(language=language).text
+    pt = language == "pt"
+    sections: list[Section] = []
+
+    def run(case: str, name: str, n: int, *overrides: str, **options) -> Run:
+        return solver.run(case, work / name, f"mesh.n_cells={n}", *overrides, **options)
+
+    # The density wave: the order on a smooth flow.
+    n_wave = list(res.density_wave)
+    first_wave = [
+        run("density_wave.nml", f"density_wave_first_{n}", n, *FIRST_ORDER, exact=False)
+        for n in n_wave
+    ]
+    limited = {
+        limiter: [
+            run(
+                "density_wave.nml",
+                f"density_wave_{limiter}_{n}",
+                n,
+                *SECOND_ORDER,
+                f"scheme.limiter={limiter}",
+                exact=False,
+            )
+            for n in n_wave
+        ]
+        for limiter in LIMITERS
+    }
+    # Prescribed steps for the differentiable mode: CFL about 0.29.
+    smooth = [
+        run(
+            "density_wave.nml",
+            f"density_wave_differentiable_{n}",
+            n,
+            *SECOND_ORDER,
+            "scheme.mode=differentiable",
+            "scheme.smoothing=1e-3",
+            f"time.dt={0.125 / n!r}",
+            exact=False,
+        )
+        for n in n_wave
+    ]
+    wave_series = {"first": first_wave, **limited, "differentiable": smooth}
+    wave_errors = {k: [r.error("rho") for r in v] for k, v in wave_series.items()}
+    wave_orders = {k: observed_orders(n_wave, e)[-1] for k, e in wave_errors.items()}
+    figure(
+        "second_order_density_wave",
+        lambda s: convergence(
+            [
+                (n_wave, wave_errors["first"], s.text("first_order")),
+                (n_wave, wave_errors["van_albada"], s.text("second_order")),
+            ],
+            s,
+            (1.0, 2.0),
+        ),
+        lambda s: s.text("title_orders_convergence", case=s.text("density_wave")),
+    )
+    rows = [
+        ((r"primeira ordem", "primeira ordem") if pt else ("first order", "first order"), "first")
+    ]
+    rows += [(LIMITER_NAMES[k], k) for k in LIMITERS]
+    smooth_name = "van Albada, modo diferenciável" if pt else "van Albada, differentiable mode"
+    rows.append(((smooth_name, smooth_name), "differentiable"))
+    wave_table = Table(
+        [
+            Column("esquema" if pt else "scheme", "esquema" if pt else "scheme", "text"),
+            Column(r"$\|e_\rho\|_1$", "‖e_ρ‖₁", "sci"),
+            Column(
+                r"ordem de $\rho$" if pt else r"order of $\rho$",
+                "ordem de ρ" if pt else "order of ρ",
+                "fixed2",
+            ),
+        ],
+        decimal_comma=pt,
+    )
+    for name, key in rows:
+        wave_table.add_row([name, wave_errors[key][-1], wave_orders[key]])
+    classic = {k: wave_orders[k] for k in LIMITERS}
+    low, high = min(classic, key=classic.get), max(classic, key=classic.get)
+    change = abs(wave_errors["differentiable"][-1] / wave_errors["van_albada"][-1] - 1.0)
+    sections.append(
+        Section(
+            "Second order on a smooth flow",
+            "The density wave after one period with MUSCL (primitive variables, HLLC flux, "
+            "SSP-RK3, CFL 0.45, the van Albada limiter unless named) and with the first-order "
+            f"scheme (HLLC flux, forward Euler, CFL 0.8), on {n_wave[0]} to {n_wave[-1]} "
+            f"cells. From {n_wave[-2]} to {n_wave[-1]} cells the observed order of the density "
+            f"in L1 is {wave_orders['van_albada']:.2f} at second order and "
+            f"{wave_orders['first']:.2f} at first order, and on {n_wave[-1]} cells the error "
+            f"is {wave_errors['first'][-1] / wave_errors['van_albada'][-1]:.0f} times smaller. "
+            "The table gives the error on the finest mesh and the order with each limiter: "
+            f"from {classic[low]:.2f} ({LIMITER_NAMES[low][1]}) to {classic[high]:.2f} "
+            f"({LIMITER_NAMES[high][1]}); the classic limiters set the slope to zero at the "
+            "extrema of the wave, while the smooth van Albada limiter keeps nearly the mean "
+            "slope there. In the differentiable mode (smoothing 1e-3, prescribed steps with "
+            f"CFL about 0.29) the error on the finest mesh changes by {change:.1e} relative.",
+            ["second_order_density_wave"],
+            [table("second_order_density_wave", wave_table)],
+        )
+    )
+
+    # Sod's problem: first and second order, and the variants of MUSCL.
+    n_sod = list(res.sod)
+    second_sod = [run("sod.nml", f"sod_second_{n}", n, *SECOND_ORDER) for n in n_sod]
+    errors = {v: [r.error(v) for r in second_sod] for v in VARIABLES}
+    orders = {v: observed_orders(n_sod, errors[v]) for v in VARIABLES}
+    first_errors = [r.error("rho") for r in first_sod]
+    middle = len(n_sod) // 2
+    t_final = second_sod[-1].snapshot().time
+    sod_case = text("sod")
+    positions = second_sod[-1].wave_positions(t_final)
+    figure(
+        "second_order_sod_zoom",
+        lambda s: zoom(
+            [
+                (first_sod[middle].solution(), s.text("first_order")),
+                (second_sod[middle].solution(), s.text("second_order")),
+            ],
+            second_sod[-1].exact(),
+            [
+                (
+                    "rho",
+                    (positions["contact"] - 0.06, positions["contact"] + 0.06),
+                    s.text("contact"),
+                ),
+                (
+                    "rho",
+                    (positions["right_shock"] - 0.04, positions["right_shock"] + 0.04),
+                    s.text("shock"),
+                ),
+            ],
+            s,
+            legend="below",
+        ),
+        lambda s: (
+            s.text("title_orders", case=sod_case, t=s.number(t_final))
+            + ", "
+            + s.text("cells", n=n_sod[middle])
+        ),
+    )
+    figure(
+        "second_order_sod_convergence",
+        lambda s: convergence(
+            [
+                (n_sod, first_errors, s.text("first_order")),
+                (n_sod, errors["rho"], s.text("second_order")),
+            ],
+            s,
+            (0.5, 1.0),
+        ),
+        lambda s: s.text("title_orders_convergence", case=sod_case),
+    )
+    figure(
+        "second_order_sod_work_precision",
+        lambda s: work_precision(
+            [
+                ([r.cpu_seconds for r in first_sod], first_errors, n_sod, s.text("first_order")),
+                (
+                    [r.cpu_seconds for r in second_sod],
+                    errors["rho"],
+                    n_sod,
+                    s.text("second_order"),
+                ),
+            ],
+            s,
+        ),
+        lambda s: s.text("title_orders_cost", case=sod_case),
+    )
+    variants: dict[tuple[str, str], list[Run]] = {}
+    finest = n_sod[-2:]
+    for limiter in LIMITERS:
+        variants[LIMITER_NAMES[limiter]] = (
+            second_sod[-2:]
+            if limiter == "van_albada"
+            else [
+                run(
+                    "sod.nml",
+                    f"sod_{limiter}_{n}",
+                    n,
+                    *SECOND_ORDER,
+                    f"scheme.limiter={limiter}",
+                    exact=False,
+                )
+                for n in finest
+            ]
+        )
+    for variables, english, portuguese in (
+        (
+            "conservative",
+            "van Albada, conservative variables",
+            "van Albada, variáveis conservativas",
+        ),
+        (
+            "characteristic",
+            "van Albada, characteristic variables",
+            "van Albada, variáveis características",
+        ),
+    ):
+        name = portuguese if pt else english
+        variants[(name, name)] = [
+            run(
+                "sod.nml",
+                f"sod_{variables}_{n}",
+                n,
+                *SECOND_ORDER,
+                f"scheme.variables={variables}",
+                exact=False,
+            )
+            for n in finest
+        ]
+    variants_table = _variants_table(variants, "MUSCL", language)
+    # Columns of a row: name, errors of rho, u and p, order, widths of the
+    # contact and of the shock, processor time.
+    contact_of = {row[0][1]: row[5] for row in variants_table.rows}
+    velocity_of = {row[0][1]: row[2] for row in variants_table.rows}
+    limiter_widths = {k: contact_of[LIMITER_NAMES[k][1]] for k in LIMITERS}
+    sharpest = min(limiter_widths, key=limiter_widths.get)
+    widest = max(limiter_widths, key=limiter_widths.get)
+    names = [row[0][1] for row in variants_table.rows]
+    conservative_u = velocity_of[names[-2]] / velocity_of[LIMITER_NAMES["van_albada"][1]]
+    characteristic_u = velocity_of[names[-1]] / velocity_of[LIMITER_NAMES["van_albada"][1]]
+    first_shock, first_contact = _sod_discontinuities(first_sod[-1])
+    second_shock, second_contact = _sod_discontinuities(second_sod[-1])
+    # The coarsest mesh on which the second order is at least as accurate as
+    # the first order on the finest mesh.
+    matching = next((k for k, e in enumerate(errors["rho"]) if e <= first_errors[-1]), None)
+    cost = (
+        f"MUSCL reaches the error of the first-order scheme on {n_sod[-1]} cells already on "
+        f"{n_sod[matching]} cells, in {second_sod[matching].cpu_seconds:.2g} s of processor "
+        f"time against {first_sod[-1].cpu_seconds:.2g} s. "
+        if matching is not None
+        else ""
+    )
+    sections.append(
+        Section(
+            "Second order on Sod's problem",
+            f"Sod's problem at t = {t_final:g} with MUSCL and with the first-order scheme, both "
+            f"with the HLLC flux, on {n_sod[0]} to {n_sod[-1]} cells. On {n_sod[-1]} cells the "
+            "L1 error of the density is "
+            f"{first_errors[-1] / errors['rho'][-1]:.1f} times smaller at second order; the "
+            f"contact spreads over {second_contact.width_cells:.1f} cells instead of "
+            f"{first_contact.width_cells:.1f}, and the shock over "
+            f"{second_shock.width_cells:.1f} instead of {first_shock.width_cells:.1f}. From "
+            f"{n_sod[-2]} to {n_sod[-1]} cells the observed orders are "
+            f"{orders['rho'][-1]:.2f} for the density, {orders['u'][-1]:.2f} for the velocity "
+            f"and {orders['p'][-1]:.2f} for the pressure: the discontinuities keep them near 1 "
+            "and below, at either order, but the constants are much smaller. "
+            + cost
+            + "The second table gives MUSCL with each limiter and with the other variables "
+            f"on the finest mesh: the contact spreads over {limiter_widths[sharpest]:.1f} cells "
+            f"with the {LIMITER_NAMES[sharpest][1]} limiter and over "
+            f"{limiter_widths[widest]:.1f} with {LIMITER_NAMES[widest][1]}; with the van "
+            "Albada limiter, the reconstruction of the conservative variables gives "
+            f"{conservative_u:.2f} times the error of the velocity of the primitive variables, "
+            f"and that of the characteristic variables {characteristic_u:.2f} times.",
+            [
+                "second_order_sod_zoom",
+                "second_order_sod_convergence",
+                "second_order_sod_work_precision",
+            ],
+            [
+                table(
+                    "second_order_sod_convergence",
+                    convergence_table(n_sod, errors, orders, language),
+                ),
+                table("second_order_sod_variants", variants_table),
+            ],
+        )
+    )
+
+    # Leblanc's shock tube: positivity near vacuum.
+    n_leblanc = list(res.leblanc)
+    shown = n_leblanc[1]
+    second_lb = [
+        run("leblanc.nml", f"leblanc_second_{n}", n, *SECOND_ORDER, exact=n == shown)
+        for n in n_leblanc
+    ]
+    first_lb = [
+        run("leblanc.nml", f"leblanc_first_{n}", n, *FIRST_ORDER, "time.cfl=0.9", exact=False)
+        for n in n_leblanc
+    ]
+    shown_second = second_lb[1]
+    t_leblanc = shown_second.snapshot().time
+    figure(
+        "leblanc",
+        lambda s: profiles(
+            [
+                (first_lb[1].solution(), s.text("first_order")),
+                (shown_second.solution(), s.text("second_order")),
+            ],
+            shown_second.exact(),
+            s,
+            log=("rho", "p"),
+            legend="below",
+        ),
+        lambda s: (
+            s.text("title_profiles", case=s.text("leblanc"), t=s.number(t_leblanc))
+            + ", "
+            + s.text("cells", n=shown)
+        ),
+    )
+    lb_first = [r.error("rho") for r in first_lb]
+    lb_second = [r.error("rho") for r in second_lb]
+    lb_table = Table(
+        [
+            Column("$N$", "N", "int"),
+            Column(
+                r"$\|e_\rho\|_1$, " + ("primeira ordem" if pt else "first order"),
+                "‖e_ρ‖₁, " + ("primeira ordem" if pt else "first order"),
+                "sci",
+            ),
+            Column("ordem" if pt else "order", "ordem" if pt else "order", "fixed2"),
+            Column(
+                r"$\|e_\rho\|_1$, " + ("segunda ordem" if pt else "second order"),
+                "‖e_ρ‖₁, " + ("segunda ordem" if pt else "second order"),
+                "sci",
+            ),
+            Column("ordem" if pt else "order", "ordem" if pt else "order", "fixed2"),
+        ],
+        decimal_comma=pt,
+    )
+    first_orders = observed_orders(n_leblanc, lb_first)
+    second_orders = observed_orders(n_leblanc, lb_second)
+    for k, n in enumerate(n_leblanc):
+        lb_table.add_row(
+            [
+                n,
+                lb_first[k],
+                None if k == 0 else first_orders[k - 1],
+                lb_second[k],
+                None if k == 0 else second_orders[k - 1],
+            ]
+        )
+    waves = shown_second.riemann
+    halvings = sum(r.metadata["halvings"] for r in second_lb)
+    smallest = min(r.metadata["positivity"]["smallest_pressure"] for r in second_lb)
+    sections.append(
+        Section(
+            "Leblanc's shock tube",
+            "Leblanc's shock tube (cases/leblanc.nml, as in Guermond et al., 2018): a "
+            "monatomic gas, gamma = 5/3, on [0, 9] with the jump at x = 3 and the density and "
+            "pressure ratios 1e3 and 1e9, at t = "
+            f"{t_leblanc:g}. The rarefaction leaves a gas of pressure "
+            f"{waves['star']['pressure']:.3g} and density "
+            f"{waves['star']['density_left']:.3g} against the contact, which moves at "
+            f"{waves['contact_speed']:.3g} into a gas of density "
+            f"{waves['star']['density_right']:.3g}, and the shock runs into the nearly empty "
+            "right state. The figure gives density and pressure on logarithmic axes, the "
+            "first-order scheme with CFL 0.9. With the positivity limiter the second-order "
+            f"runs on {n_leblanc[0]} to {n_leblanc[-1]} cells "
+            + ("halve no step" if halvings == 0 else f"halve {halvings} steps")
+            + f", and the smallest pressure of any run is {smallest:.3g}. From "
+            f"{n_leblanc[-2]} to {n_leblanc[-1]} cells the observed order of the density in L1 "
+            f"is {first_orders[-1]:.2f} at first order and {second_orders[-1]:.2f} at second "
+            "order, limited by the discontinuities, and MUSCL divides the error by "
+            f"{min(a / b for a, b in zip(lb_first, lb_second, strict=True)):.1f} to "
+            f"{max(a / b for a, b in zip(lb_first, lb_second, strict=True)):.1f}.",
+            ["leblanc"],
+            [table("leblanc_convergence", lb_table)],
+        )
+    )
+
+    # The positivity limiter: every reconstruction on Leblanc's problem and on
+    # Toro's test 2, with and without it.
+    outcomes: dict[tuple[str, str, str, bool], Run] = {}
+    for variables in ("primitive", "conservative", "characteristic"):
+        for limiter in LIMITERS:
+            for positivity in (True, False):
+                for case, n in (("leblanc", shown), ("toro_2", 100)):
+                    outcomes[variables, limiter, case, positivity] = run(
+                        f"{case}.nml",
+                        f"{case}_{variables}_{limiter}_{positivity}",
+                        n,
+                        *SECOND_ORDER,
+                        f"scheme.variables={variables}",
+                        f"scheme.limiter={limiter}",
+                        f"scheme.positivity={'true' if positivity else 'false'}",
+                        exact=False,
+                        allow_failure=True,
+                    )
+    sections.append(_positivity_section(outcomes, shown, table, language))
+
+    # Toro's tests at second order.
+    second_toro = {
+        k: solver.run(
+            f"toro_{k}.nml",
+            work / f"toro_{k}_second",
+            *SECOND_ORDER,
+            exact=False,
+            allow_failure=True,
+        )
+        for k in range(1, 6)
+    }
+    test_word = "teste" if pt else "test"
+    toro_table = Table(
+        [
+            Column(test_word, test_word, "int"),
+            Column(
+                r"$\|e_\rho\|_1$, " + ("primeira ordem" if pt else "first order"),
+                "‖e_ρ‖₁, " + ("primeira ordem" if pt else "first order"),
+                "sci",
+            ),
+            Column(
+                r"$\|e_\rho\|_1$, " + ("segunda ordem" if pt else "second order"),
+                "‖e_ρ‖₁, " + ("segunda ordem" if pt else "second order"),
+                "sci",
+            ),
+            Column("razão" if pt else "ratio", "razão" if pt else "ratio", "fixed2"),
+        ],
+        decimal_comma=pt,
+    )
+    ratios = {}
+    for k in range(1, 6):
+        first, second = first_toro[k], second_toro[k]
+        if first.completed and second.completed:
+            ratios[k] = first.error("rho") / second.error("rho")
+        toro_table.add_row(
+            [
+                k,
+                first.error("rho") if first.completed else None,
+                second.error("rho") if second.completed else None,
+                ratios.get(k),
+            ]
+        )
+    toro_halvings = sum(r.metadata["halvings"] for r in second_toro.values() if r.completed)
+    toro_failed = [k for k, r in second_toro.items() if not r.completed]
+    best, worst = max(ratios, key=ratios.get), min(ratios, key=ratios.get)
+    sections.append(
+        Section(
+            "Toro's tests at second order",
+            "Toro's five tests on 100 cells with MUSCL (CFL 0.45) and with the first-order "
+            "scheme (CFL 0.9), both with the HLLC flux: the L1 error of the density at the "
+            "final time and the ratio of the two. "
+            + (
+                "Every run ends"
+                if not toro_failed
+                else "The runs of tests " + ", ".join(map(str, toro_failed)) + " fail"
+            )
+            + (
+                ", without halved steps. "
+                if toro_halvings == 0
+                else f", with {toro_halvings} halved steps. "
+            )
+            + f"The second order divides the error by {ratios[best]:.1f} in test {best} and "
+            f"by {ratios[worst]:.1f} in test {worst}"
+            + (
+                ", whose contact at rest the HLLC flux keeps sharp already at first order."
+                if worst == 5
+                else "."
+            ),
+            [],
+            [table("toro_second_order", toro_table)],
+        )
+    )
+
+    # Problems without an exact solution, against MUSCL on a fine mesh.
+    fine_cells = res.reference_cells // 2
+    for case, name in (
+        ("woodward_colella.nml", "woodward_colella"),
+        ("shu_osher.nml", "shu_osher"),
+    ):
+        coarse_first = run(
+            case, f"{name}_first_{res.profile_cells}", res.profile_cells, *FIRST_ORDER, exact=False
+        )
+        coarse_second = run(
+            case,
+            f"{name}_second_{res.profile_cells}",
+            res.profile_cells,
+            *SECOND_ORDER,
+            exact=False,
+        )
+        fine = run(case, f"{name}_second_{fine_cells}", fine_cells, *SECOND_ORDER, exact=False)
+        figure(
+            f"second_order_{name}",
+            lambda s, coarse_first=coarse_first, coarse_second=coarse_second, fine=fine: profiles(
+                [
+                    (coarse_first.solution(), s.text("first_order")),
+                    (coarse_second.solution(), s.text("second_order")),
+                ],
+                fine.solution(),
+                s,
+                variables=("rho",),
+                exact_label=s.text("reference_second_order", n=fine.n_cells),
+            ),
+            lambda s, coarse=coarse_second, name=name: (
+                s.text("title_orders", case=s.text(name), t=s.number(coarse.snapshot().time))
+                + ", "
+                + s.text("cells", n=coarse.n_cells)
+            ),
+        )
+    sections.append(
+        Section(
+            "Problems without an exact solution, at second order",
+            f"The blast waves of Woodward and Colella and the problem of Shu and Osher on "
+            f"{res.profile_cells} cells with MUSCL and with the first-order scheme, both with "
+            f"the HLLC flux, against MUSCL on {fine_cells} cells (the dark line). The second "
+            "order keeps the peaks of the blast waves and most of the short waves behind the "
+            "shock of Shu and Osher, which the first order damps.",
+            ["second_order_woodward_colella", "second_order_shu_osher"],
+            [],
+        )
+    )
     return sections
+
+
+def _positivity_section(
+    outcomes: dict[tuple[str, str, str, bool], Run],
+    leblanc_cells: int,
+    table: Callable,
+    language: str,
+) -> Section:
+    """How each reconstruction ends Leblanc's problem and Toro's test 2 with
+    and without the positivity limiter: a table and its section."""
+    pt = language == "pt"
+    variables_names = {
+        "primitive": "primitivas" if pt else "primitive",
+        "conservative": "conservativas" if pt else "conservative",
+        "characteristic": "características" if pt else "characteristic",
+    }
+
+    def outcome(run: Run) -> str:
+        if run.completed:
+            h = run.metadata["halvings"]
+            if h == 0:
+                return "termina" if pt else "ends"
+            return f"termina, {h} reduções" if pt else f"ends, {h} halvings"
+        step = run.metadata["steps"] + 1
+        return f"falha no passo {step}" if pt else f"fails at step {step}"
+
+    cases = (("leblanc", "Leblanc"), ("toro_2", "Toro 2" if not pt else "Toro 2"))
+    with_word, without_word = ("com", "sem") if pt else ("with", "without")
+    columns = [
+        Column("variáveis" if pt else "variables", "variáveis" if pt else "variables", "text"),
+        Column("limitador" if pt else "limiter", "limitador" if pt else "limiter", "text"),
+    ]
+    for _, title in cases:
+        for word in (with_word, without_word):
+            header = f"{title}, {word}"
+            columns.append(Column(header, header, "text"))
+    positivity_table = Table(columns, decimal_comma=pt)
+    keys = list(dict.fromkeys((v, lim) for v, lim, _, _ in outcomes))
+    for variables, limiter in keys:
+        row = [variables_names[variables], LIMITER_NAMES[limiter]]
+        for case, _ in cases:
+            for positivity in (True, False):
+                row.append(outcome(outcomes[variables, limiter, case, positivity]))
+        positivity_table.add_row(row)
+
+    limited = [r for (_, _, _, positive), r in outcomes.items() if positive]
+    unlimited = {k: r for k, r in outcomes.items() if not k[3]}
+    clean = sum(1 for r in limited if r.completed and r.metadata["halvings"] == 0)
+    failed = [k for k, r in unlimited.items() if not r.completed]
+    robust = [
+        v for v in variables_names if all(unlimited[k].completed for k in unlimited if k[0] == v)
+    ]
+    at_once = sum(1 for k in failed if unlimited[k].metadata["halvings"] == 0)
+    return Section(
+        "The positivity limiter",
+        f"Leblanc's shock tube on {leblanc_cells} cells and Toro's test 2 on 100 cells with "
+        "MUSCL in the three sets of variables and with the five limiters (HLLC flux, SSP-RK3, "
+        "CFL 0.45), with and without the positivity limiter. With it, "
+        + (
+            f"all {len(limited)} runs end without halved steps. "
+            if clean == len(limited)
+            else f"{clean} of the {len(limited)} runs end without halved steps. "
+        )
+        + f"Without it, {len(failed)} of the {len(unlimited)} runs fail: in the exploratory "
+        "mode a step that loses positivity is halved and taken again, up to 20 times, and "
+        "the run fails when that does not help; "
+        + (
+            f"{at_once} of them stop at once, at a step whose reconstruction already has "
+            "faces of negative density or pressure, which halving cannot change. "
+            if at_once
+            else "none stops at once. "
+        )
+        + (
+            "The "
+            + " and the ".join(variables_names[v] for v in robust)
+            + " variables kept positivity in every run without the limiter: their limiters "
+            "bound the face values of density and pressure by the neighbouring averages, "
+            "the van Albada limiter nearly."
+            if robust
+            else "No set of variables kept positivity in every run without the limiter."
+        ),
+        [],
+        [table("positivity_limiter", positivity_table)],
+    )
 
 
 def _sod_metrics(runs: Sequence[Run], language: str) -> Table:
@@ -716,10 +1363,18 @@ def _sod_discontinuities(run: Run):
 def _flux_table(runs: dict[str, list[Run]], language: str) -> Table:
     """Errors, observed order of the density, widths of the discontinuities
     and processor time of each flux on the finest mesh of Sod's problem."""
+    word = "fluxo" if language == "pt" else "flux"
+    return _variants_table({FLUX_NAMES[f]: r for f, r in runs.items()}, word, language)
+
+
+def _variants_table(runs: dict[tuple[str, str], list[Run]], word: str, language: str) -> Table:
+    """Errors, observed order of the density, widths of the discontinuities
+    and processor time of each variant of a scheme, named in the first column
+    (LaTeX, Markdown) under the header ``word``, on the finest mesh of Sod's
+    problem; the order is that of the two finest meshes."""
     pt = language == "pt"
-    flux_word = "fluxo" if pt else "flux"
     columns = [
-        Column(flux_word, flux_word, "text"),
+        Column(word, word, "text"),
         Column(r"$\|e_\rho\|_1$", "‖e_ρ‖₁", "sci"),
         Column(r"$\|e_u\|_1$", "‖e_u‖₁", "sci"),
         Column(r"$\|e_p\|_1$", "‖e_p‖₁", "sci"),
@@ -735,7 +1390,7 @@ def _flux_table(runs: dict[str, list[Run]], language: str) -> Table:
         Column("CPU (s)", "CPU (s)", "sci"),
     ]
     table = Table(columns, decimal_comma=pt)
-    for flux, series in runs.items():
+    for name, series in runs.items():
         coarse, fine = series[-2], series[-1]
         order = observed_orders(
             [coarse.n_cells, fine.n_cells], [coarse.error("rho"), fine.error("rho")]
@@ -743,7 +1398,7 @@ def _flux_table(runs: dict[str, list[Run]], language: str) -> Table:
         shock, contact = _sod_discontinuities(fine)
         table.add_row(
             [
-                FLUX_NAMES[flux],
+                name,
                 fine.error("rho"),
                 fine.error("u"),
                 fine.error("p"),

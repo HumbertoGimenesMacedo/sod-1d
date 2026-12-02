@@ -107,12 +107,17 @@ def profiles(
     variables: Sequence[str] = VARIABLES,
     every: int = 1,
     exact_label: str | None = None,
+    log: Sequence[str] = (),
+    legend: str = "best",
 ) -> plt.Figure:
     """Profiles of ``variables``: the exact solution (or a reference one,
     labelled ``exact_label``) as a line, one computed solution as markers
-    (every ``every`` cells) or several as lines."""
+    (every ``every`` cells) or several as lines; the variables in ``log``
+    have a logarithmic axis, for values over several decades. The legend goes
+    to the first panel, at the location ``legend`` of matplotlib, or below
+    the panels if ``legend`` is ``"below"``."""
     with style_context(style):
-        figure, axes = _panels(style, len(variables))
+        figure, axes = _panels(style, len(variables), height=2.5 if legend == "below" else 2.1)
         single = len(series) == 1
         label_exact = exact_label if exact_label is not None else style.text("exact")
         for ax, name in zip(axes, variables, strict=True):
@@ -138,8 +143,16 @@ def profiles(
             ax.set_xlim(*_domain(series[0][0]))
             ax.margins(y=0.08)
             decimal_ticks(ax.xaxis, style)
-            decimal_ticks(ax.yaxis, style)
-        axes[0].legend(loc="best")
+            if name in log:
+                ax.set_yscale("log")
+                ax.yaxis.set_minor_formatter(NullFormatter())
+            else:
+                decimal_ticks(ax.yaxis, style)
+        if legend == "below":
+            handles, labels = axes[0].get_legend_handles_labels()
+            figure.legend(handles, labels, loc="outside lower center", ncol=len(labels))
+        else:
+            axes[0].legend(loc=legend)
     return figure
 
 

@@ -56,7 +56,8 @@ same figures in the paper style (PDF, which the repository does not keep), the
 tables in LaTeX and in Markdown, and `README.md`, which shows them. The
 executable is `--solver PATH`, or the environment variable `SOD1D`, or else
 the release build of fpm, which the command builds if needed. The studies
-take about a minute:
+take some minutes, most of them in the second-order references on 6400
+cells:
 
 | Study | Runs | Output |
 |---|---|---|
@@ -67,6 +68,12 @@ take about a minute:
 | Woodward–Colella, Shu–Osher | 800 cells against 12800 cells | density profiles |
 | Numerical fluxes on Sod's problem | the eight fluxes, 100 to 1600 cells | convergence in $L^1$ and error against processor time, in two panels of four fluxes; errors, orders, widths of the discontinuities and processor time on the finest mesh |
 | Toro's tests | the eight fluxes, 100 cells, CFL 0.9 | $L^1$ errors of the density (a dash for a run that stops); Roe's flux with and without the entropy fix in test 1; HLL and HLLC at the contact of test 5 |
+| Second order on a smooth flow | the density wave, 50 to 800 cells, at first order and with MUSCL and each limiter, and in the differentiable mode | convergence at both orders; error on the finest mesh and observed order of each scheme |
+| Second order on Sod's problem | 100 to 1600 cells at both orders, with the HLLC flux; on the two finest meshes, MUSCL with each limiter and with the conservative and characteristic variables | zoom on the contact and the shock, convergence and error against processor time at both orders; convergence table; errors, orders, widths and processor time of each variant |
+| Leblanc's shock tube | 450 to 3600 cells at both orders | density, velocity and pressure on 900 cells, density and pressure on logarithmic axes; convergence table |
+| The positivity limiter | Leblanc's shock tube (900 cells) and Toro's test 2 (100 cells) with every set of variables and every limiter, with and without the limiter | how each run ends: without halved steps, with halvings, or failing at a step |
+| Toro's tests at second order | the five tests on 100 cells with MUSCL (CFL 0.45) | errors of the density at both orders and their ratio |
+| Woodward–Colella and Shu–Osher at second order | 800 cells at both orders against MUSCL on 6400 cells | density profiles |
 
 `--quick` runs the same studies on coarse meshes, for the tests.
 
@@ -152,8 +159,8 @@ save(profiles([(solution, "400 cells")], exact, style), "sod_profiles", style)
 |---|---|
 | `results` | `read_solution`, `read_run`, `Run` (configuration, snapshots, solutions, exact solutions, faces, errors, wave positions), `mesh_faces` |
 | `metrics` | `norms`, `observed_orders`, `fitted_exponent`, `discontinuity`, `wave_windows`, `entropy`, `entropy_error`, `internal_energy`, `wall_heating` |
-| `figures` | `profiles`, `zoom`, `convergence`, `xt_diagram`, `conservation_history`, `contact_width`, `work_precision` |
-| `style` | `Style`, `save`, the palette and the labels in English and Portuguese |
+| `figures` | `profiles` (with logarithmic axes for chosen variables), `zoom`, `convergence`, `xt_diagram`, `conservation_history`, `contact_width`, `work_precision`, `compared_convergence`, `compared_work_precision` |
+| `style` | `Style`, `save`, the palette, the labels in English and Portuguese, and the names of the fluxes and of the limiters |
 | `tables` | `Table`, `Column`, `convergence_table`, `write_table` (LaTeX with booktabs, and Markdown) |
 | `studies` | `Solver`, `find_solver`, `regenerate` |
 

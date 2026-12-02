@@ -30,11 +30,11 @@ The shock and the contact at t = 0.2, from the density: the position by equal ar
 
 | N | shock: position error (cells) | shock: width (cells) | contact: position error (cells) | contact: width (cells) | shock overshoot (u, p) | entropy error | CPU (s) |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 100 | 0.24 | 3.32 | -1.13 | 15.83 | 1.74e-3 | 3.62e-2 | 1.43e-3 |
-| 200 | 0.18 | 3.32 | -1.88 | 24.65 | 1.30e-3 | 2.68e-2 | 2.77e-3 |
-| 400 | 0.16 | 3.46 | -2.56 | 33.59 | 3.43e-4 | 1.86e-2 | 7.28e-3 |
-| 800 | 0.15 | 3.48 | -3.26 | 46.15 | 0 | 1.28e-2 | 2.24e-2 |
-| 1600 | 0.14 | 3.36 | -4.04 | 63.93 | 0 | 9.01e-3 | 7.77e-2 |
+| 100 | 0.24 | 3.32 | -1.13 | 15.83 | 1.74e-3 | 3.62e-2 | 2.47e-3 |
+| 200 | 0.18 | 3.32 | -1.88 | 24.65 | 1.30e-3 | 2.68e-2 | 6.32e-3 |
+| 400 | 0.16 | 3.46 | -2.56 | 33.59 | 3.43e-4 | 1.86e-2 | 8.59e-3 |
+| 800 | 0.15 | 3.48 | -3.26 | 46.15 | 0 | 1.28e-2 | 2.80e-2 |
+| 1600 | 0.14 | 3.36 | -4.04 | 63.93 | 0 | 9.01e-3 | 9.97e-2 |
 
 ## Growth of the contact width
 
@@ -90,14 +90,14 @@ Sod's problem at t = 0.2 with the eight numerical fluxes on 100 to 1600 cells (f
 
 | flux | ‖e_ρ‖₁ | ‖e_u‖₁ | ‖e_p‖₁ | order of ρ | contact: width (cells) | shock: width (cells) | CPU (s) |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| Rusanov | 4.22e-3 | 4.17e-3 | 2.53e-3 | 0.63 | 63.93 | 3.36 | 7.77e-2 |
-| HLL | 2.63e-3 | 2.31e-3 | 1.55e-3 | 0.64 | 42.51 | 2.82 | 1.01e-1 |
-| Steger–Warming | 3.37e-3 | 3.75e-3 | 2.36e-3 | 0.65 | 42.18 | 3.86 | 8.42e-2 |
-| van Leer | 2.61e-3 | 2.49e-3 | 1.71e-3 | 0.64 | 37.93 | 3.47 | 1.13e-1 |
-| Godunov | 2.38e-3 | 2.16e-3 | 1.47e-3 | 0.64 | 37.18 | 2.85 | 2.78e-1 |
-| Roe | 2.40e-3 | 2.22e-3 | 1.49e-3 | 0.64 | 37.07 | 2.87 | 1.02e-1 |
-| HLLC | 2.44e-3 | 2.27e-3 | 1.52e-3 | 0.65 | 37.21 | 2.84 | 2.05e-1 |
-| AUSM+ | 2.25e-3 | 1.89e-3 | 1.27e-3 | 0.63 | 37.30 | 1.80 | 1.13e-1 |
+| Rusanov | 4.22e-3 | 4.17e-3 | 2.53e-3 | 0.63 | 63.93 | 3.36 | 9.97e-2 |
+| HLL | 2.63e-3 | 2.31e-3 | 1.55e-3 | 0.64 | 42.51 | 2.82 | 1.20e-1 |
+| Steger–Warming | 3.37e-3 | 3.75e-3 | 2.36e-3 | 0.65 | 42.18 | 3.86 | 1.07e-1 |
+| van Leer | 2.61e-3 | 2.49e-3 | 1.71e-3 | 0.64 | 37.93 | 3.47 | 9.00e-2 |
+| Godunov | 2.38e-3 | 2.16e-3 | 1.47e-3 | 0.64 | 37.18 | 2.85 | 3.15e-1 |
+| Roe | 2.40e-3 | 2.22e-3 | 1.49e-3 | 0.64 | 37.07 | 2.87 | 1.29e-1 |
+| HLLC | 2.44e-3 | 2.27e-3 | 1.52e-3 | 0.65 | 37.21 | 2.84 | 1.38e-1 |
+| AUSM+ | 2.25e-3 | 1.89e-3 | 1.27e-3 | 0.63 | 37.30 | 1.80 | 1.00e-1 |
 
 ## Toro's tests
 
@@ -117,3 +117,102 @@ Toro's five Riemann problems with every flux, on 100 cells with CFL 0.9 as in hi
 | Roe | 1.16e-2 | — | 1.91e-1 | 7.82e-1 | 6.16e-2 |
 | HLLC | 1.26e-2 | 1.57e-2 | 1.91e-1 | 7.85e-1 | 3.78e-2 |
 | AUSM+ | 1.27e-2 | 1.65e-2 | 1.85e-1 | 6.26e-1 | 6.31e-2 |
+
+## Second order on a smooth flow
+
+The density wave after one period with MUSCL (primitive variables, HLLC flux, SSP-RK3, CFL 0.45, the van Albada limiter unless named) and with the first-order scheme (HLLC flux, forward Euler, CFL 0.8), on 50 to 800 cells. From 400 to 800 cells the observed order of the density in L1 is 2.16 at second order and 0.99 at first order, and on 800 cells the error is 305 times smaller. The table gives the error on the finest mesh and the order with each limiter: from 1.91 (minmod) to 2.16 (van Albada); the classic limiters set the slope to zero at the extrema of the wave, while the smooth van Albada limiter keeps nearly the mean slope there. In the differentiable mode (smoothing 1e-3, prescribed steps with CFL about 0.29) the error on the finest mesh changes by 7.9e-05 relative.
+
+![second_order_density_wave](second_order_density_wave.png)
+
+| scheme | ‖e_ρ‖₁ | order of ρ |
+|:---|---:|---:|
+| first order | 2.04e-3 | 0.99 |
+| van Albada | 6.70e-6 | 2.16 |
+| minmod | 3.61e-5 | 1.91 |
+| MC | 8.55e-6 | 1.99 |
+| superbee | 2.40e-5 | 1.96 |
+| van Leer | 1.06e-5 | 2.04 |
+| van Albada, differentiable mode | 6.70e-6 | 2.16 |
+
+## Second order on Sod's problem
+
+Sod's problem at t = 0.2 with MUSCL and with the first-order scheme, both with the HLLC flux, on 100 to 1600 cells. On 1600 cells the L1 error of the density is 4.8 times smaller at second order; the contact spreads over 10.4 cells instead of 37.2, and the shock over 2.7 instead of 2.8. From 800 to 1600 cells the observed orders are 0.81 for the density, 0.91 for the velocity and 1.05 for the pressure: the discontinuities keep them near 1 and below, at either order, but the constants are much smaller. MUSCL reaches the error of the first-order scheme on 1600 cells already on 400 cells, in 0.09 s of processor time against 0.14 s. The second table gives MUSCL with each limiter and with the other variables on the finest mesh: the contact spreads over 3.0 cells with the superbee limiter and over 14.9 with minmod; with the van Albada limiter, the reconstruction of the conservative variables gives 1.12 times the error of the velocity of the primitive variables, and that of the characteristic variables 1.02 times.
+
+![second_order_sod_zoom](second_order_sod_zoom.png)
+
+![second_order_sod_convergence](second_order_sod_convergence.png)
+
+![second_order_sod_work_precision](second_order_sod_work_precision.png)
+
+| N | ‖e_ρ‖₁ | order | ‖e_u‖₁ | order | ‖e_p‖₁ | order |
+|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 5.38e-3 | — | 1.16e-2 | — | 4.68e-3 | — |
+| 200 | 3.14e-3 | 0.78 | 5.53e-3 | 1.07 | 2.29e-3 | 1.03 |
+| 400 | 1.68e-3 | 0.90 | 2.55e-3 | 1.12 | 1.11e-3 | 1.05 |
+| 800 | 8.91e-4 | 0.92 | 1.14e-3 | 1.17 | 5.25e-4 | 1.08 |
+| 1600 | 5.09e-4 | 0.81 | 6.06e-4 | 0.91 | 2.55e-4 | 1.05 |
+
+| MUSCL | ‖e_ρ‖₁ | ‖e_u‖₁ | ‖e_p‖₁ | order of ρ | contact: width (cells) | shock: width (cells) | CPU (s) |
+|:---|---:|---:|---:|---:|---:|---:|---:|
+| van Albada | 5.09e-4 | 6.06e-4 | 2.55e-4 | 0.81 | 10.44 | 2.73 | 9.99e-1 |
+| minmod | 7.16e-4 | 7.66e-4 | 3.47e-4 | 0.77 | 14.85 | 3.01 | 8.13e-1 |
+| MC | 3.78e-4 | 4.14e-4 | 1.68e-4 | 0.79 | 8.31 | 2.31 | 8.45e-1 |
+| superbee | 1.83e-4 | 3.05e-4 | 1.04e-4 | 1.02 | 2.96 | 2.14 | 8.45e-1 |
+| van Leer | 4.36e-4 | 4.88e-4 | 2.01e-4 | 0.80 | 9.43 | 2.49 | 8.14e-1 |
+| van Albada, conservative variables | 5.69e-4 | 6.81e-4 | 3.22e-4 | 0.83 | 10.48 | 2.67 | 1.14 |
+| van Albada, characteristic variables | 5.42e-4 | 6.21e-4 | 2.79e-4 | 0.83 | 10.74 | 2.67 | 1.47 |
+
+## Leblanc's shock tube
+
+Leblanc's shock tube (cases/leblanc.nml, as in Guermond et al., 2018): a monatomic gas, gamma = 5/3, on [0, 9] with the jump at x = 3 and the density and pressure ratios 1e3 and 1e9, at t = 6. The rarefaction leaves a gas of pressure 0.000516 and density 0.0541 against the contact, which moves at 0.622 into a gas of density 0.004, and the shock runs into the nearly empty right state. The figure gives density and pressure on logarithmic axes, the first-order scheme with CFL 0.9. With the positivity limiter the second-order runs on 450 to 3600 cells halve no step, and the smallest pressure of any run is 6.67e-11. From 1800 to 3600 cells the observed order of the density in L1 is 0.69 at first order and 0.94 at second order, limited by the discontinuities, and MUSCL divides the error by 3.9 to 7.1.
+
+![leblanc](leblanc.png)
+
+| N | ‖e_ρ‖₁, first order | order | ‖e_ρ‖₁, second order | order |
+|---:|---:|---:|---:|---:|
+| 450 | 4.38e-2 | — | 1.12e-2 | — |
+| 900 | 2.92e-2 | 0.59 | 6.00e-3 | 0.90 |
+| 1800 | 1.86e-2 | 0.65 | 3.11e-3 | 0.95 |
+| 3600 | 1.15e-2 | 0.69 | 1.62e-3 | 0.94 |
+
+## The positivity limiter
+
+Leblanc's shock tube on 900 cells and Toro's test 2 on 100 cells with MUSCL in the three sets of variables and with the five limiters (HLLC flux, SSP-RK3, CFL 0.45), with and without the positivity limiter. With it, all 30 runs end without halved steps. Without it, 14 of the 30 runs fail: in the exploratory mode a step that loses positivity is halved and taken again, up to 20 times, and the run fails when that does not help; 2 of them stop at once, at a step whose reconstruction already has faces of negative density or pressure, which halving cannot change. The primitive variables kept positivity in every run without the limiter: their limiters bound the face values of density and pressure by the neighbouring averages, the van Albada limiter nearly.
+
+| variables | limiter | Leblanc, with | Leblanc, without | Toro 2, with | Toro 2, without |
+|:---|:---|:---|:---|:---|:---|
+| primitive | van Albada | ends | ends | ends | ends |
+| primitive | minmod | ends | ends | ends | ends |
+| primitive | MC | ends | ends | ends | ends |
+| primitive | superbee | ends | ends | ends | ends |
+| primitive | van Leer | ends | ends | ends | ends |
+| conservative | van Albada | ends | fails at step 18 | ends | fails at step 14 |
+| conservative | minmod | ends | ends | ends | fails at step 12 |
+| conservative | MC | ends | fails at step 5 | ends | fails at step 10 |
+| conservative | superbee | ends | fails at step 5 | ends | fails at step 10 |
+| conservative | van Leer | ends | fails at step 5 | ends | fails at step 9 |
+| characteristic | van Albada | ends | ends | ends | ends |
+| characteristic | minmod | ends | ends | ends | ends |
+| characteristic | MC | ends | fails at step 2 | ends | fails at step 12 |
+| characteristic | superbee | ends | fails at step 4 | ends | fails at step 13 |
+| characteristic | van Leer | ends | ends | ends | fails at step 6 |
+
+## Toro's tests at second order
+
+Toro's five tests on 100 cells with MUSCL (CFL 0.45) and with the first-order scheme (CFL 0.9), both with the HLLC flux: the L1 error of the density at the final time and the ratio of the two. Every run ends, without halved steps. The second order divides the error by 2.1 in test 1 and by 1.1 in test 5, whose contact at rest the HLLC flux keeps sharp already at first order.
+
+| test | ‖e_ρ‖₁, first order | ‖e_ρ‖₁, second order | ratio |
+|---:|---:|---:|---:|
+| 1 | 1.26e-2 | 6.00e-3 | 2.10 |
+| 2 | 1.57e-2 | 9.39e-3 | 1.68 |
+| 3 | 1.91e-1 | 1.31e-1 | 1.45 |
+| 4 | 7.85e-1 | 4.37e-1 | 1.79 |
+| 5 | 3.78e-2 | 3.59e-2 | 1.05 |
+
+## Problems without an exact solution, at second order
+
+The blast waves of Woodward and Colella and the problem of Shu and Osher on 800 cells with MUSCL and with the first-order scheme, both with the HLLC flux, against MUSCL on 6400 cells (the dark line). The second order keeps the peaks of the blast waves and most of the short waves behind the shock of Shu and Osher, which the first order damps.
+
+![second_order_woodward_colella](second_order_woodward_colella.png)
+
+![second_order_shu_osher](second_order_shu_osher.png)
