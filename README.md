@@ -55,6 +55,10 @@ exact solution.</em></p>
   limiter and the SSP-RK2 and SSP-RK3 methods: order 2 on smooth flows,
   sharper contacts and shocks, and positive densities and pressures on the
   near vacuum of Leblanc's shock tube.
+- **Implicit steps.** The θ-method, backward Euler or the trapezoidal rule,
+  solved by Newton's method with analytic Jacobians or Jacobians by colored
+  differences and a block LU factorization: steps far above the CFL limit,
+  conservative to rounding.
 - **A robust solver.** Uniform and sine meshes; transmissive, reflective,
   periodic and Dirichlet boundaries; adaptive or prescribed time steps;
   conservation to rounding error; positivity guarded at every stage;
@@ -138,6 +142,24 @@ the smooth density wave after one period, whose error falls as N⁻¹ at first o
 at second order. Bottom: Leblanc's shock tube [9] on 900 cells, density and pressure on
 logarithmic axes; across its pressure ratio of 10⁹ the positivity-preserving limiter keeps both
 positive. The methods are described in <a href="docs/reconstruction.md">docs/reconstruction.md</a>.</em></p>
+
+### Implicit steps
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/implicit_dark.png">
+    <img alt="Sod's problem by backward Euler and by the trapezoidal rule at the CFL numbers 2 and 10 against the exact solution, and the errors in time of both on a smooth density wave" src="docs/figures/implicit_light.png" width="100%">
+  </picture>
+</p>
+
+<p align="center"><em>The θ-method with MUSCL and the HLLC flux, each step solved by Newton's
+method with the Jacobian by colored differences. Left and middle: Sod's problem on 400 cells
+at CFL 2 and 10, four and twenty times the explicit limit of MUSCL, by backward Euler (gray) and by the
+trapezoidal rule (red), against the exact solution. Backward Euler damps the short waves and
+smears the discontinuities; the trapezoidal rule, second order in time, is sharper at CFL 2 and
+oscillates at CFL 10, where its amplification factor for the stiff modes is near −1. Right: the
+error in time on the smooth density wave falls as Δt for backward Euler and as Δt² for the
+trapezoidal rule. The method is described in <a href="docs/implicit.md">docs/implicit.md</a>.</em></p>
 
 ### Blast waves and a shock meeting an entropy wave
 
@@ -313,7 +335,7 @@ fpm run -- run cases/sod.nml
 ```
 
 ```text
-sod1d 0.2.0: cases/sod.nml
+sod1d 0.3.0: cases/sod.nml
 riemann, 400 cells (uniform), rusanov flux, constant reconstruction, forward_euler, CFL 0.8, to t = 0.2 (exploratory mode)
 step 100  t = 0.093633 (46.82%)  dt = 0.000912193  CFL = 0.8  min rho = 0.125  min p = 0.1
 step 200  t = 0.184863 (92.43%)  dt = 0.000912427  CFL = 0.8  min rho = 0.125  min p = 0.1
@@ -353,7 +375,7 @@ The solver is built in phases, one pull request each, following the
 | Post-processing | Python package `sod1d_post`: figures for papers and reports, LaTeX tables; positions and widths of shocks and contacts, overshoots, entropy errors, wall heating, work–precision diagrams; one command regenerates the [verification](docs/verification) | ✅ phase 5 |
 | Numerical fluxes | Godunov [10], HLL [14] with the wave speeds of [15], HLLC [16, 17], Roe [12] with Harten's entropy fix [13], Steger–Warming [18], van Leer [19], AUSM+ [20], all but Godunov's differentiable with smoothing, analytic Jacobians of four of them; Toro's five tests with every flux ([docs/numerical-fluxes.md](docs/numerical-fluxes.md)) | ✅ phase 6 |
 | Second order | MUSCL [21] of the primitive, conservative or characteristic variables; the van Albada [22], minmod and superbee [28], MC [29] and van Leer [30] limiters; the positivity-preserving limiter [24, 25]; SSP-RK2 and SSP-RK3 [23, 31]; Leblanc's shock tube [9] ([docs/reconstruction.md](docs/reconstruction.md)) | ✅ phase 7, v0.2.0 |
-| Implicit integration | θ-method solved by Newton's method, block-banded LU | phase 8, v0.3.0 |
+| Implicit integration | θ-method (backward Euler, trapezoidal rule [32]) solved by Newton's method [33], with analytic Jacobians or Jacobians by colored differences [34], a block LU factorization of banded block matrices, and the linearized θ-method ([docs/implicit.md](docs/implicit.md)) | ✅ phase 8, v0.3.0 |
 | Classic schemes | Harten [13], Lax–Wendroff, MacCormack, Beam–Warming | phase 9, v0.4.0 |
 | Two gases | gases with different ratios of specific heats, conservative and quasi-conservative formulations [26, 27] | phase 10, v0.5.0 |
 | Verification and documentation | test campaign, theory notes, API documentation | phase 11, v1.0.0 |
@@ -376,6 +398,8 @@ against the closed forms of the shock-tube relations [5].
 | Sod's problem, MUSCL and HLLC, 1600 cells | L¹ error of ρ 4.8 times smaller than at first order with the same flux; the contact spread over 10 cells instead of 37 |
 | Leblanc's shock tube [9] and Toro's test 2, MUSCL | with the positivity-preserving limiter all 30 combinations of variables and limiters end without halved steps; without it 14 fail |
 | Toro's five tests, every flux | every run ends, but Roe's in test 2 (negative pressure, as for any linearized flux); no flux is less accurate than Rusanov's |
+| θ-method, density wave, 10 → 160 steps | observed orders in time 0.99 for backward Euler and 2.00 for the trapezoidal rule, with the analytic Jacobian and with the differences |
+| Backward Euler, Sod's problem, CFL 1 to 20 | Newton's method converges quadratically, in 3 to 4 iterations per step on average; no halved step, monotone density, conservation defect below 2.2·10⁻¹⁴ |
 | Stationary contact | exact for Godunov, Roe, HLLC and AUSM+ |
 | Test suites | Fortran (test-drive) with gfortran 13 and 14 on Linux and Windows, debug and release; Python (pytest), run with the solver |
 
@@ -395,6 +419,7 @@ the [roadmap](ROADMAP.md#verification-criteria).
 | [`docs/output.md`](docs/output.md) | solutions, run metadata, checkpoints and restart |
 | [`docs/numerical-fluxes.md`](docs/numerical-fluxes.md) | the eight fluxes, smoothing, Jacobians, results on Toro's tests |
 | [`docs/reconstruction.md`](docs/reconstruction.md) | the second order: MUSCL, slope limiters, the positivity-preserving limiter, SSP Runge–Kutta methods |
+| [`docs/implicit.md`](docs/implicit.md) | the implicit steps: the θ-method, Newton's method, the Jacobians, the block LU factorization |
 | [`docs/post-processing.md`](docs/post-processing.md) | the Python package: metrics, figures, tables, the regeneration |
 | [`docs/verification`](docs/verification) | figures and tables of the current schemes |
 | [`ROADMAP.md`](ROADMAP.md) | the phases, their decisions and the verification criteria |
@@ -425,7 +450,7 @@ legacy/    the original MATLAB code (CC-299, 2023)
 ## References
 
 <details>
-<summary>The 31 works cited on this page</summary>
+<summary>The 34 works cited on this page</summary>
 
 The shock-tube problem and its exact solution:
 
@@ -472,6 +497,12 @@ Limiters and time integration:
 29. B. van Leer, Towards the ultimate conservative difference scheme. IV. A new approach to numerical convection, *J. Comput. Phys.* 23(3), 276–299, 1977. [doi:10.1016/0021-9991(77)90095-X](https://doi.org/10.1016/0021-9991(77)90095-X)
 30. B. van Leer, Towards the ultimate conservative difference scheme. II. Monotonicity and conservation combined in a second-order scheme, *J. Comput. Phys.* 14(4), 361–370, 1974. [doi:10.1016/0021-9991(74)90019-9](https://doi.org/10.1016/0021-9991(74)90019-9)
 31. C.-W. Shu and S. Osher, Efficient implementation of essentially non-oscillatory shock-capturing schemes, *J. Comput. Phys.* 77(2), 439–471, 1988. [doi:10.1016/0021-9991(88)90177-5](https://doi.org/10.1016/0021-9991(88)90177-5)
+
+Implicit time integration:
+
+32. G. Dahlquist, A special stability problem for linear multistep methods, *BIT* 3(1), 27–43, 1963. [doi:10.1007/BF01963532](https://doi.org/10.1007/BF01963532)
+33. C. T. Kelley, *Iterative Methods for Linear and Nonlinear Equations*, SIAM, 1995. [doi:10.1137/1.9781611970944](https://doi.org/10.1137/1.9781611970944)
+34. A. R. Curtis, M. J. D. Powell and J. K. Reid, On the estimation of sparse Jacobian matrices, *IMA J. Appl. Math.* 13(1), 117–119, 1974. [doi:10.1093/imamat/13.1.117](https://doi.org/10.1093/imamat/13.1.117)
 
 [`docs/references.bib`](docs/references.bib) holds these and the other works
 cited in the roadmap, in BibTeX format.
