@@ -30,8 +30,8 @@ resolution of discontinuities and cost). Flows with a variable cross-section
 | Phase | Content | Release | State |
 |---|---|---|---|
 | 0 | Repository setup | | done |
-| 1 | Physical core | | in progress |
-| 2 | Input | | planned |
+| 1 | Physical core | | done |
+| 2 | Input | | next |
 | 3 | Exact solutions: Riemann problem, shock reflection, shock-tube relation | | planned |
 | 4 | First complete solver (first order), open and closed tubes | v0.1.0 | planned |
 | 5 | Post-processing and solution metrics | | planned |

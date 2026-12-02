@@ -35,6 +35,17 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   renumbered.
 - Windows job in the CI, with the gfortran and fpm of MSYS2.
 - References of the new phases in the README and in `docs/references.bib`.
+- Physical core (phase 1): working precision `wp` (`sod1d_kinds`); smooth
+  absolute value, maximum and minimum with their derivatives
+  (`sod1d_smooth_ops`); ideal-gas equation of state with the conversions
+  between conservative and primitive variables, their Jacobians, the speed of
+  sound and the total enthalpy (`sod1d_eos_ideal_gas`); flux, flux Jacobian,
+  eigenvalues and left and right eigenvectors of the Euler equations
+  (`sod1d_euler_physics`).
+- Tests of the physical core: bounds and derivatives of the smooth operations,
+  round trips of the conversions, Jacobians against central differences,
+  homogeneity of the flux, A R = R Lambda and L R = I on nine states (from Sod,
+  Lax, Toro and Leblanc), with shared helpers in `test/test_utils.f90`.
 
 ### Changed
 
