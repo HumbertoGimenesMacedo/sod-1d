@@ -24,6 +24,7 @@ program tester
     use test_diagnostics, only: collect_diagnostics
     use test_output, only: collect_output
     use test_simulation, only: collect_simulation
+    use test_toro, only: collect_toro
     implicit none(type, external)
 
     type(testsuite_type), allocatable :: testsuites(:)
@@ -54,7 +55,8 @@ program tester
                  new_testsuite("spatial_operator", collect_spatial_operator), &
                  new_testsuite("diagnostics", collect_diagnostics), &
                  new_testsuite("output", collect_output), &
-                 new_testsuite("simulation", collect_simulation) &
+                 new_testsuite("simulation", collect_simulation), &
+                 new_testsuite("toro", collect_toro) &
                  ]
 
     do suite = 1, size(testsuites)

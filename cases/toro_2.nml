@@ -1,0 +1,30 @@
+! Toro's test 2, the 123 problem of Einfeldt, Munz, Roe and Sjogreen (J.
+! Comput. Phys. 92, 1991): two strong rarefactions moving apart leave a region
+! of nearly zero density and pressure between them. The Roe flux, a
+! linearization, gives negative pressures there and the run stops; the
+! Godunov, HLL and HLLC fluxes keep density and pressure positive.
+!
+! Toro solves his five tests on [0, 1] with 100 cells, transmissive ends and
+! the CFL number 0.9 (E. F. Toro, Riemann Solvers and Numerical Methods for
+! Fluid Dynamics, 3rd ed., Springer, 2009). The flux is chosen on the command
+! line, for example: sod1d run cases/toro_2.nml scheme.flux=hllc
+
+&mesh
+    n_cells = 100
+/
+
+&initial_condition
+    problem = "riemann"
+    x0 = 0.5
+    left = 1.0, -2.0, 0.4        ! density, velocity, pressure
+    right = 1.0, 2.0, 0.4
+/
+
+&time
+    cfl = 0.9
+    t_final = 0.15
+/
+
+&output
+    folder = "results/toro_2"
+/

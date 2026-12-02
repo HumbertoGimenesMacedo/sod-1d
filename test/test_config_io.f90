@@ -269,7 +269,9 @@ contains
         config%initial_condition%right = [1.0e-3_wp, 0.0_wp, (2.0_wp/3.0_wp)*1.0e-10_wp]
         config%boundary%left = "reflective"
         config%scheme%mode = "differentiable"
+        config%scheme%flux = "hllc"
         config%scheme%smoothing = 1.0e-3_wp
+        config%scheme%entropy_fix = 0.25_wp
         config%time%t_final = 6.0_wp
         config%time%dt = 1.0_wp/7.0_wp
         config%time%max_steps = 12345
@@ -330,7 +332,9 @@ contains
                                                    "cases/sod_closed.nml", &
                                                    "cases/woodward_colella.nml", &
                                                    "cases/shu_osher.nml", &
-                                                   "cases/density_wave.nml"]
+                                                   "cases/density_wave.nml", "cases/toro_1.nml", &
+                                                   "cases/toro_2.nml", "cases/toro_3.nml", &
+                                                   "cases/toro_4.nml", "cases/toro_5.nml"]
         type(simulation_config_t) :: config
         type(message_list_t) :: messages
         logical :: exists

@@ -70,7 +70,7 @@ jobs:
 
       - name: Exact solution of the example cases that have one
         run: |
-          for case in cases/sod.nml cases/cc299_ratio_10.nml cases/density_wave.nml; do
+          for case in cases/sod.nml cases/cc299_ratio_10.nml cases/density_wave.nml cases/toro_*.nml; do
             fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- exact "$case" output.folder=build/ci/exact > /dev/null || exit 1
           done
           fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- exact cases/sod_closed.nml time.t_final=0.4 output.folder=build/ci/exact > /dev/null
@@ -137,7 +137,7 @@ jobs:
 
       - name: Exact solution of the example cases that have one
         run: |
-          for case in cases/sod.nml cases/cc299_ratio_10.nml cases/density_wave.nml; do
+          for case in cases/sod.nml cases/cc299_ratio_10.nml cases/density_wave.nml cases/toro_*.nml; do
             fpm run --profile ${{ matrix.profile }} --flag "${{ matrix.flags }}" -- exact "$case" output.folder=build/ci/exact > /dev/null || exit 1
           done
 

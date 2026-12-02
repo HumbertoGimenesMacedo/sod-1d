@@ -1,0 +1,28 @@
+! Toro's test 1: Sod's problem with the left state moving at u = 0.75, so
+! that the rarefaction contains a sonic point. There a flux without an entropy
+! fix, such as Roe's with scheme.entropy_fix = 0, forms an expansion shock.
+!
+! Toro solves his five tests on [0, 1] with 100 cells, transmissive ends and
+! the CFL number 0.9 (E. F. Toro, Riemann Solvers and Numerical Methods for
+! Fluid Dynamics, 3rd ed., Springer, 2009). The flux is chosen on the command
+! line, for example: sod1d run cases/toro_1.nml scheme.flux=hllc
+
+&mesh
+    n_cells = 100
+/
+
+&initial_condition
+    problem = "riemann"
+    x0 = 0.3
+    left = 1.0, 0.75, 1.0        ! density, velocity, pressure
+    right = 0.125, 0.0, 0.1
+/
+
+&time
+    cfl = 0.9
+    t_final = 0.2
+/
+
+&output
+    folder = "results/toro_1"
+/
