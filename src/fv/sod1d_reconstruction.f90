@@ -11,13 +11,20 @@
 !> h_(j+1/2) = (dx_j + dx_(j+1)) / 2 is the distance between the centres of
 !> the cells; linear data are therefore exact also on non-uniform meshes.
 !> The cell gives w_j - s_j dx_j / 2 to its left face and w_j + s_j dx_j / 2
-!> to its right face. The variables are
+!> to its right face. The variables, and the scales W of the cell that set
+!> the parameter e^2 = dx_j W^2 of the van Albada limiter, are
 !>
-!> - conservative: w = q;
-!> - primitive (the default): w = [rho, u, p], converted back at the faces;
+!> - conservative: w = q, with W = [rho_j, rho_j a_j, E_j];
+!> - primitive (the default): w = [rho, u, p], converted back at the faces,
+!>   with W = [rho_j, a_j, p_j];
 !> - characteristic: the differences of q are projected on the left
 !>   eigenvectors of the Euler Jacobian at q_j, limited field by field, and
-!>   the slope is brought back with the right eigenvectors.
+!>   the slope is brought back with the right eigenvectors; their first
+!>   component is 1, so every amplitude has the units of a density, W = rho_j.
+!>
+!> a_j is the speed of sound of the cell. With these scales the limiter is
+!> the same in every region of the flow, whatever the size of its density and
+!> pressure, as on the near vacuum of Leblanc's shock tube.
 !>
 !> The positivity limiter (`sod1d_positivity`), on by default, then moves the
 !> two face states of each cell toward its average where they would have a
@@ -29,7 +36,8 @@
 !> `sod1d_boundary`).
 module sod1d_reconstruction
     use sod1d_kinds, only: wp
-    use sod1d_eos_ideal_gas, only: primitive_from_conservative, conservative_from_primitive
+    use sod1d_eos_ideal_gas, only: primitive_from_conservative, conservative_from_primitive, &
+                                   pressure, sound_speed
     use sod1d_euler_physics, only: euler_left_eigenvectors, euler_right_eigenvectors
     use sod1d_limiters, only: limited_slope, limiter_van_albada
     use sod1d_positivity, only: limit_positivity
@@ -100,7 +108,7 @@ contains
         real(wp), intent(out) :: at_right(:, 0:)         !! (3, 0:N+1) state at x_(j+1/2)
 
         real(wp), allocatable :: w(:, :)
-        real(wp) :: a(3), b(3), slope(3), half, h_left, h_right, e2
+        real(wp) :: a(3), b(3), slope(3), half, h_left, h_right, scale(3)
         real(wp) :: left_vectors(3, 3), right_vectors(3, 3)
         integer :: j
 
@@ -121,27 +129,33 @@ contains
             h_left = 0.5_wp*(widths(j - 1) + widths(j))
             h_right = 0.5_wp*(widths(j) + widths(j + 1))
             half = 0.5_wp*widths(j)
-            ! e^2 of the van Albada limiter: dx for slopes, the dx^3 of differences.
-            e2 = widths(j)
+            ! The parameter of the van Albada limiter is e^2 = dx W^2 for a
+            ! variable of scale W in the cell (`sod1d_limiters`).
             select case (options%variables)
             case (variables_primitive)
                 a = (w(:, j) - w(:, j - 1))/h_left
                 b = (w(:, j + 1) - w(:, j))/h_right
-                slope = limited_slope(a, b, options%limiter, e2)
+                scale = [w(1, j), sound_speed(w(1, j), w(3, j), gamma), w(3, j)]
+                slope = limited_slope(a, b, options%limiter, widths(j)*scale**2)
                 at_left(:, j) = conservative_from_primitive(w(:, j) - half*slope, gamma)
                 at_right(:, j) = conservative_from_primitive(w(:, j) + half*slope, gamma)
             case (variables_characteristic)
+                ! The right eigenvectors have the first component 1, so the
+                ! amplitudes of the three fields have the units of a density.
                 left_vectors = euler_left_eigenvectors(q(:, j), gamma)
                 right_vectors = euler_right_eigenvectors(q(:, j), gamma)
                 a = matmul(left_vectors, q(:, j) - q(:, j - 1))/h_left
                 b = matmul(left_vectors, q(:, j + 1) - q(:, j))/h_right
-                slope = matmul(right_vectors, limited_slope(a, b, options%limiter, e2))
+                slope = matmul(right_vectors, &
+                               limited_slope(a, b, options%limiter, widths(j)*q(1, j)**2))
                 at_left(:, j) = q(:, j) - half*slope
                 at_right(:, j) = q(:, j) + half*slope
             case default
                 a = (q(:, j) - q(:, j - 1))/h_left
                 b = (q(:, j + 1) - q(:, j))/h_right
-                slope = limited_slope(a, b, options%limiter, e2)
+                scale = [q(1, j), q(1, j)*sound_speed(q(1, j), pressure(q(:, j), gamma), gamma), &
+                         q(3, j)]
+                slope = limited_slope(a, b, options%limiter, widths(j)*scale**2)
                 at_left(:, j) = q(:, j) - half*slope
                 at_right(:, j) = q(:, j) + half*slope
             end select

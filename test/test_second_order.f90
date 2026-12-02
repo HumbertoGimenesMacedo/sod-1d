@@ -137,7 +137,7 @@ contains
     !> A contact moving at u = 1 through a gas at the pressure 1, in primitive
     !> variables: velocity and pressure stay uniform to rounding, the total
     !> variation of the density does not grow with the four classic limiters
-    !> and grows by less than 0.2 % with the van Albada limiter, which is not
+    !> and grows by less than 0.1 % with the van Albada limiter, which is not
     !> strictly total-variation diminishing.
     subroutine test_moving_contact(error)
         type(error_type), allocatable, intent(out) :: error
@@ -161,7 +161,7 @@ contains
                 if (allocated(error)) return
                 variation = sum(abs(result%q(1, 2:) - result%q(1, :size(result%q, 2) - 1)))
                 if (i == 1) then
-                    call check(error, variation <= initial*1.002_wp, &
+                    call check(error, variation <= initial*1.001_wp, &
                                "total variation with the van Albada limiter")
                 else
                     call check(error, variation <= initial + 1.0e-12_wp, &
@@ -190,9 +190,9 @@ contains
     subroutine test_sod(error)
         type(error_type), allocatable, intent(out) :: error
 
-        real(wp), parameter :: reference(3) = [0.0017058492341718724_wp, &
-                                               0.0026408588132776118_wp, &
-                                               0.0011292358483147246_wp]
+        real(wp), parameter :: reference(3) = [0.0017035209966928429_wp, &
+                                               0.002641961032466173_wp, &
+                                               0.0011298165669313763_wp]
         type(simulation_config_t) :: config
         type(simulation_result_t) :: result
         real(wp) :: coarse(3), fine(3), first(3), orders(3)
@@ -225,15 +225,17 @@ contains
 
     !> With the positivity limiter, Toro's test 2 and Leblanc's shock tube run
     !> to the end without halved steps, with positive density and pressure at
-    !> every stage; Leblanc's error of the density is less than a third of
-    !> that of the first-order scheme. Without the limiter, the reconstruction
-    !> of Leblanc's initial data has faces of negative pressure, and the run
-    !> stops at once, without halving the step (which would not help).
+    !> every stage, also with the conservative variables; Leblanc's error of
+    !> the density is less than a third of that of the first-order scheme.
+    !> Without the limiter, the conservative variables lose positivity on
+    !> Leblanc's problem even with halved steps, and the characteristic
+    !> variables with the MC limiter give faces of negative pressure, which
+    !> stop the run at once, since halving the step would not change them.
     subroutine test_positivity(error)
         type(error_type), allocatable, intent(out) :: error
 
         real(wp), parameter :: g53 = 5.0_wp/3.0_wp
-        type(simulation_config_t) :: config
+        type(simulation_config_t) :: config, leblanc
         type(simulation_result_t) :: result
         type(message_list_t) :: messages
         real(wp) :: second
@@ -249,30 +251,47 @@ contains
                    "Toro's test 2")
         if (allocated(error)) return
 
-        config = muscl_config()
-        config%physics%gamma = g53
-        config%mesh%x_max = 9.0_wp
-        config%mesh%n_cells = 450
-        config%initial_condition%x0 = 3.0_wp
-        config%initial_condition%left = [1.0_wp, 0.0_wp, (g53 - 1.0_wp)*1.0e-1_wp]
-        config%initial_condition%right = [1.0e-3_wp, 0.0_wp, (g53 - 1.0_wp)*1.0e-10_wp]
-        config%time%t_final = 6.0_wp
-        call run_case(error, config, result)
+        leblanc = muscl_config()
+        leblanc%physics%gamma = g53
+        leblanc%mesh%x_max = 9.0_wp
+        leblanc%mesh%n_cells = 450
+        leblanc%initial_condition%x0 = 3.0_wp
+        leblanc%initial_condition%left = [1.0_wp, 0.0_wp, (g53 - 1.0_wp)*1.0e-1_wp]
+        leblanc%initial_condition%right = [1.0e-3_wp, 0.0_wp, (g53 - 1.0_wp)*1.0e-10_wp]
+        leblanc%time%t_final = 6.0_wp
+        call run_case(error, leblanc, result)
         if (allocated(error)) return
         call check(error, result%record%halvings == 0 .and. all(result%minima > 0.0_wp), &
                    "Leblanc's problem")
         if (allocated(error)) return
         second = density_error(result)
 
+        config = leblanc
+        config%scheme%variables = "conservative"
+        call run_case(error, config, result)
+        if (allocated(error)) return
+        call check(error, result%record%halvings == 0, "conservative variables")
+        if (allocated(error)) return
         config%scheme%positivity = .false.
         call run_case(error, config, result, messages=messages)
         if (allocated(error)) return
-        call check(error, result%record%steps == 0 .and. result%record%halvings == 0 .and. &
-                   .not. result%completed, "Leblanc's problem without the positivity limiter")
+        call check(error, result%record%halvings > 0 .and. .not. result%completed, &
+                   "conservative variables without the positivity limiter")
+        if (allocated(error)) return
+
+        config = leblanc
+        config%scheme%variables = "characteristic"
+        config%scheme%limiter = "mc"
+        config%scheme%positivity = .false.
+        call run_case(error, config, result, messages=messages)
+        if (allocated(error)) return
+        call check(error, result%record%halvings == 0 .and. .not. result%completed, &
+                   "characteristic variables without the positivity limiter")
         if (allocated(error)) return
         call check(error, index(messages%get(1), "scheme.positivity") > 0, messages%get(1))
         if (allocated(error)) return
 
+        config = leblanc
         config%scheme%reconstruction = "constant"
         config%time%integrator = "forward_euler"
         config%time%cfl = 0.9_wp

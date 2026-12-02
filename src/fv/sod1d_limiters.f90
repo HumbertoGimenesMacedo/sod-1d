@@ -23,11 +23,15 @@
 !> total-variation diminishing under the CFL number 1/2. The limiter of van
 !> Albada, van Leer and Roberts (Astron. Astrophys. 108, 1982) is smooth: it is
 !> the limiter of the differentiable mode. Written for differences of w, its
-!> parameter is e^2 = dx^3 for a cell of width dx; for the slopes used here
-!> that is e^2 = dx. Where both slopes are small next to e, as at a smooth
-!> extremum, it gives nearly their mean instead of clipping it, which keeps
-!> the second order there, and a small slope of the sign of their mean even
-!> at an extremum, so it is not strictly total-variation diminishing.
+!> parameter is e^2 = dx^3 W^2 for a variable of scale W in a cell of width dx
+!> (dimensionless, the domain of length 1); for the slopes used here that is
+!> e^2 = dx W^2, and the reconstruction gives each variable its scale. The
+!> slope is then homogeneous of degree 1 in (a, b, W): the limiter does not
+!> depend on the units, or the size, of the variable. Where both slopes are
+!> small next to e, as at a smooth extremum, where they are O(dx), it gives
+!> nearly their mean instead of clipping it, which keeps the second order
+!> there; it also gives a small slope at an extremum, of magnitude at most
+!> |a + b| / 2, so it is not strictly total-variation diminishing.
 module sod1d_limiters
     use sod1d_kinds, only: wp
     implicit none(type, external)

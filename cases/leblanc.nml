@@ -4,10 +4,11 @@
 ! discontinuity at x = 3. The rarefaction leaves a gas of very low pressure
 ! next to the contact, and the right state is nearly vacuum: a test of the
 ! positivity of a scheme. The case runs at second order (MUSCL, HLLC flux,
-! SSP-RK3); without the positivity limiter of the reconstruction the run
-! stops at the first step:
+! SSP-RK3) with the positivity limiter of the reconstruction; without it the
+! reconstruction of the conservative variables loses positivity within a few
+! steps, even with halved steps:
 !
-!     sod1d run cases/leblanc.nml scheme.positivity=false
+!     sod1d run cases/leblanc.nml scheme.variables=conservative scheme.positivity=false
 
 &physics
     gamma = 1.6666666666666667

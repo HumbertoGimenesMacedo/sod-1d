@@ -87,10 +87,11 @@ jobs:
         run: |
           fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- run cases/sod.nml scheme.reconstruction=muscl scheme.flux=hllc time.integrator=ssp_rk3 time.cfl=0.45 output.folder=build/ci/muscl/sod output.log_every=0
           fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- run cases/density_wave.nml scheme.reconstruction=muscl time.integrator=ssp_rk2 scheme.mode=differentiable scheme.smoothing=1e-3 time.dt=5e-4 output.folder=build/ci/muscl/density_wave output.log_every=0
-          if fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- run cases/leblanc.nml scheme.positivity=false output.folder=build/ci/muscl/leblanc output.log_every=0; then
+          if fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- run cases/leblanc.nml scheme.variables=conservative scheme.positivity=false output.folder=build/ci/muscl/leblanc output.log_every=0; then
             echo "::error::Leblanc's problem was expected to fail without the positivity limiter"
             exit 1
           fi
+          python -c "import json, sys; d = json.load(open('build/ci/muscl/leblanc/run.json')); sys.exit(d['status'] != 'failed' or 'not positive' not in d['messages'][0])"
 
       - name: Restart a run from its checkpoint
         run: |
