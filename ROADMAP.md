@@ -34,8 +34,8 @@ resolution of discontinuities and cost). Flows with a variable cross-section
 | 2 | Input | | done |
 | 3 | Exact solutions: Riemann problem, shock reflection, shock-tube relation | | done |
 | 4 | First complete solver (first order), open and closed tubes | v0.1.0 | done |
-| 5 | Post-processing and solution metrics | | next |
-| 6 | Numerical fluxes, including Godunov's | | planned |
+| 5 | Post-processing and solution metrics | | done |
+| 6 | Numerical fluxes, including Godunov's | | next |
 | 7 | Second order and positivity preservation | v0.2.0 | planned |
 | 8 | Implicit time integration | v0.3.0 | planned |
 | 9 | Classic schemes of the CC-299 code | v0.4.0 | planned |
@@ -225,6 +225,11 @@ $[0, 1]$); a restarted run reproduces the continuous run bit for bit.
 
 Tests: pytest; the metrics are checked on synthetic profiles of known position
 and width.
+
+Done as planned; the solver gained the outputs the package needs, the
+conservation of each snapshot and the wave structure of the exact solution in
+`run.json`, so that the package reads only documented outputs. The
+definitions of the metrics are in `docs/post-processing.md`.
 
 ### Phase 6: numerical fluxes
 
