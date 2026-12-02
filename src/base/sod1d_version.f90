@@ -12,12 +12,12 @@ module sod1d_version
     integer, parameter :: version_major = 0
 
     !> Minor version: incremented when features are added.
-    integer, parameter :: version_minor = 1
+    integer, parameter :: version_minor = 2
 
     !> Patch version: incremented on bug fixes.
     integer, parameter :: version_patch = 0
 
     !> Version in the form `major.minor.patch`.
-    character(len=*), parameter :: version_string = "0.1.0"
+    character(len=*), parameter :: version_string = "0.2.0"
 
 end module sod1d_version

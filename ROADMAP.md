@@ -36,8 +36,8 @@ resolution of discontinuities and cost). Flows with a variable cross-section
 | 4 | First complete solver (first order), open and closed tubes | v0.1.0 | done |
 | 5 | Post-processing and solution metrics | | done |
 | 6 | Numerical fluxes, including Godunov's | | done |
-| 7 | Second order and positivity preservation | v0.2.0 | next |
-| 8 | Implicit time integration | v0.3.0 | planned |
+| 7 | Second order and positivity preservation | v0.2.0 | done |
+| 8 | Implicit time integration | v0.3.0 | next |
 | 9 | Classic schemes of the CC-299 code | v0.4.0 | planned |
 | 10 | Two gases | v0.5.0 | planned |
 | 11 | Verification campaign, documentation | v1.0.0 | planned |
@@ -309,6 +309,47 @@ $[\rho, u, p] = [1,\ 0,\ (\gamma - 1) 10^{-1}]$ and
 $[10^{-3},\ 0,\ (\gamma - 1) 10^{-10}]$, as in Guermond, Nazarov, Popov and
 Tomas, *SIAM J. Sci. Comput.* 40, 2018) and Toro's test 2 run to the final
 time with positive density and pressure.
+
+Done, with these decisions and results:
+
+- MUSCL reconstructs the primitive variables by default, also the
+  conservative or the characteristic ones; the slopes come from the
+  distances between cell centres, so linear data are exact on any mesh. Two
+  ghost cells per side, with widths from the other end (periodic) or mirrored
+  (the other conditions).
+- The van Albada limiter is the default, and the only one of the
+  differentiable mode. Its parameter is $e^2 = \Delta x_j W_j^2$ (slopes;
+  $\Delta x_j^3 W_j^2$ for differences) with a scale $W_j$ of each variable
+  in the cell ($\rho$, $a$, $p$ for the primitive variables), so the limiter
+  does not depend on the size of the variable. Without the scale,
+  $e^2 = \Delta x_j$ left the gas behind the contact of Leblanc's shock tube,
+  of density $4 \cdot 10^{-3}$, nearly unlimited: its density fell to 0.0018
+  on 900 cells, and to 0.0035 with the scale.
+- The positivity limiter scales the slope of a cell in two steps (density,
+  then pressure, by its concavity) toward bounds $\min(10^{-13}, \bar\rho)$
+  and $\min(10^{-13}, \bar p)$, with the ratios capped at 2 so that the
+  smooth minima of the differentiable mode have no cancellation; with
+  $\theta = 1$ it leaves the states bit for bit. Its guarantee needs the cell
+  average to be the mean of the face states, exact for the conservative and
+  characteristic variables and up to $O(\Delta x^2)$ for the primitive ones.
+  With it, every set of variables with every limiter ran Leblanc's shock tube
+  and Toro's test 2 without halved steps; without it 14 of these 30 runs
+  failed, none with the primitive variables.
+- The spatial operator evaluates fluxes only on positive face states; when
+  the reconstruction of $𝐐^n$ has faces that are not positive, the
+  run stops at once, since halving the step cannot change them.
+- SSP-RK2 and SSP-RK3 in the form of Shu and Osher; the fluxes through the
+  ends follow the stages, so conservation holds to rounding. The CFL limit is
+  1/2 with MUSCL for every integrator, and `time.cfl` is checked only for
+  adaptive steps.
+- Results ([docs/verification](docs/verification/README.md)): observed order
+  2.16 on the density wave with van Albada (1.91 to 2.04 with the classic
+  limiters), the same in the differentiable mode; on Sod's problem with 1600
+  cells the error of the density is 4.8 times smaller than at first order
+  with the same flux, the contact spread over 10 cells instead of 37; on
+  Leblanc's shock tube the error is 3.9 to 7.1 times smaller from 450 to
+  3600 cells; on Toro's tests 1.05 (test 5, whose contact at rest HLLC already
+  keeps sharp) to 2.1 times. `docs/reconstruction.md` gives the formulas.
 
 ### Phase 8: implicit time integration
 

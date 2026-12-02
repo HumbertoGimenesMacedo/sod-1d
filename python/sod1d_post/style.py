@@ -99,6 +99,25 @@ LABELS: dict[str, tuple[str, str]] = {
         "{case}: the nearly stationary contact",
         "{case}: o contato quase estacionário",
     ),
+    "first_order": ("first order: HLLC, forward Euler", "primeira ordem: HLLC, Euler explícito"),
+    "second_order": ("second order: MUSCL, HLLC, SSP-RK3", "segunda ordem: MUSCL, HLLC, SSP-RK3"),
+    "reference_second_order": (
+        "reference: second order, {n} cells",
+        "referência: segunda ordem, {n} células",
+    ),
+    "leblanc": ("Leblanc's shock tube", "Tubo de choque de Leblanc"),
+    "title_orders": (
+        "{case}, $t = {t}$: first and second order",
+        "{case}, $t = {t}$: primeira e segunda ordem",
+    ),
+    "title_orders_convergence": (
+        "{case}: first and second order in $L^1$",
+        "{case}: primeira e segunda ordem em $L^1$",
+    ),
+    "title_orders_cost": (
+        "{case}: first and second order, error against cost",
+        "{case}: primeira e segunda ordem, erro contra custo",
+    ),
 }
 
 #: Names of the numerical fluxes in the figures and in the tables (LaTeX,
@@ -112,6 +131,16 @@ FLUX_NAMES: dict[str, tuple[str, str]] = {
     "steger_warming": ("Steger--Warming", "Steger–Warming"),
     "van_leer": ("van Leer", "van Leer"),
     "ausm_plus": ("AUSM+", "AUSM+"),
+}
+
+#: Names of the slope limiters of MUSCL in the figures and in the tables
+#: (LaTeX, Markdown), by their names in the input.
+LIMITER_NAMES: dict[str, tuple[str, str]] = {
+    "van_albada": ("van Albada", "van Albada"),
+    "minmod": ("minmod", "minmod"),
+    "mc": ("MC", "MC"),
+    "superbee": ("superbee", "superbee"),
+    "van_leer": ("van Leer", "van Leer"),
 }
 
 

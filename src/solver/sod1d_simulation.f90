@@ -6,14 +6,19 @@
 !> 1. builds the mesh and the initial cell averages in the units of the input
 !>    and makes them dimensionless (`sod1d_nondim`), or takes the state of a
 !>    checkpoint;
-!> 2. advances Q^(n+1) = Q^n + dt^n L(Q^n) (forward Euler) with the adaptive or
-!>    prescribed steps of `sod1d_time_step_control`, landing exactly on the
-!>    output times t_k = k t_final / n_snapshots;
-!> 3. checks after each step that density and pressure stay positive: in the
-!>    exploratory mode a step that loses positivity is halved and taken again,
-!>    at most 20 times; in the differentiable mode the run stops instead, since
-!>    a step that depends on the state would not be a differentiable function
-!>    of the parameters;
+!> 2. advances the averages with the time integrator (`sod1d_time_integrators`):
+!>    forward Euler, Q^(n+1) = Q^n + dt^n L(Q^n), or a strong-stability-
+!>    preserving Runge-Kutta method, whose stages are forward Euler steps
+!>    combined with Q^n; the steps are the adaptive or prescribed steps of
+!>    `sod1d_time_step_control`, landing exactly on the output times
+!>    t_k = k t_final / n_snapshots;
+!> 3. checks at each stage that density and pressure stay positive, in the
+!>    cells and at the faces of the reconstruction: in the exploratory mode a
+!>    step that loses positivity is halved and taken again, at most 20 times;
+!>    in the differentiable mode the run stops instead, since a step that
+!>    depends on the state would not be a differentiable function of the
+!>    parameters. Face states of Q^n that are not positive stop the run at
+!>    once: they do not depend on the step;
 !> 4. at each output time writes the solution (solution_<k>.csv) and, when the
 !>    exact solution is known, the norms of the errors;
 !> 5. writes the metadata (run.json) at the end, also when the run fails, and a
@@ -25,7 +30,9 @@
 !>     D(t) = T(t) - T(0) + int_0^t (F(x_max, s) - F(x_min, s)) ds
 !>
 !> of the totals T of mass, momentum and energy: the scheme is conservative,
-!> so D vanishes up to rounding errors whatever the boundary conditions.
+!> and the time integral sums the fluxes of the stages with the weights of the
+!> integrator, so D vanishes up to rounding errors whatever the boundary
+!> conditions.
 module sod1d_simulation
     use sod1d_kinds, only: wp
     use sod1d_version, only: version_string
@@ -39,13 +46,17 @@ module sod1d_simulation
     use sod1d_eos_ideal_gas, only: primitive_from_conservative
     use sod1d_mesh, only: mesh_t, build_mesh, spacing_uniform, spacing_sine
     use sod1d_state, only: ghost_cells, new_state
-    use sod1d_boundary, only: apply_boundary, boundary_transmissive, boundary_reflective, &
-                              boundary_periodic, boundary_dirichlet
+    use sod1d_boundary, only: apply_boundary, ghost_widths, boundary_transmissive, &
+                              boundary_reflective, boundary_periodic, boundary_dirichlet
     use sod1d_initial_conditions, only: initial_averages, problem_riemann, &
                                         problem_woodward_colella, problem_shu_osher, &
                                         problem_density_wave
-    use sod1d_spatial_operator, only: spatial_residual
+    use sod1d_spatial_operator, only: scheme_options_t, spatial_residual
     use sod1d_numerical_flux, only: flux_options_t, flux_kind
+    use sod1d_reconstruction, only: reconstruction_options_t, reconstruction_kind, &
+                                    variables_kind
+    use sod1d_limiters, only: limiter_kind
+    use sod1d_time_integrators, only: integrator_kind, stage_weights
     use sod1d_time_step_control, only: largest_rate, next_step, admissible, landing_tolerance
     use sod1d_diagnostics, only: totals, error_norms, minimum_density_pressure
     use sod1d_exact_solution, only: exact_solution_t, prepare_exact_solution, exact_averages
@@ -109,12 +120,14 @@ contains
         type(run_record_t) :: record
         type(run_info_t) :: info
         real(wp), allocatable :: q(:, :), cells(:, :), widths(:), residual(:, :), q_new(:, :)
-        real(wp), allocatable :: t_out(:)
+        real(wp), allocatable :: t_out(:), all_widths(:), work(:, :), stage_residual(:, :)
+        real(wp), allocatable :: alpha(:)
         real(wp) :: t_ref, t_final, dt, step, rate, limit, gamma
-        type(flux_options_t) :: flux
-        real(wp) :: end_fluxes(3, 2), fixed(3, 2), minima(2)
+        type(scheme_options_t) :: scheme
+        real(wp) :: end_fluxes(3, 2), stage_fluxes(3, 2), fixed(3, 2), minima(2)
+        real(wp) :: stage_minima(2), step_flux(3)
         character(len=:), allocatable :: config_text, folder, text
-        integer :: n, n_ghost, n_snapshots, left_kind, right_kind, next, attempt, k, j
+        integer :: n, n_ghost, n_snapshots, left_kind, right_kind, next, attempt, k, j, i
         integer :: last_checkpoint, status
         logical :: lands, prescribed, differentiable, restarted, positive, stopped
 
@@ -130,8 +143,16 @@ contains
         scales = reference_scales_of(config)
         t_ref = time_scale(scales)
         gamma = config%physics%gamma
-        flux = flux_options_t(flux_kind(config%scheme%flux), config%scheme%smoothing, &
-                              config%scheme%entropy_fix)
+        scheme%flux = flux_options_t(flux_kind(config%scheme%flux), config%scheme%smoothing, &
+                                     config%scheme%entropy_fix)
+        scheme%reconstruction = reconstruction_options_t( &
+                                kind=reconstruction_kind(config%scheme%reconstruction), &
+                                variables=variables_kind(config%scheme%variables), &
+                                limiter=limiter_kind(config%scheme%limiter), &
+                                positivity=config%scheme%positivity, &
+                                smoothing=merge(config%scheme%smoothing, 0.0_wp, &
+                                                config%scheme%mode == "differentiable"))
+        alpha = stage_weights(integrator_kind(config%time%integrator))
         differentiable = config%scheme%mode == "differentiable"
         prescribed = config%time%dt > 0.0_wp
         dt = config%time%dt/t_ref
@@ -181,9 +202,11 @@ contains
 
         n_ghost = ghost_cells(config%scheme%reconstruction)
         call new_state(cells, n_ghost, q)
-        allocate (residual(3, n), q_new(3, n))
+        allocate (residual(3, n), q_new(3, n), stage_residual(3, n))
+        work = q
         left_kind = boundary_of(config%boundary%left)
         right_kind = boundary_of(config%boundary%right)
+        all_widths = ghost_widths(widths, n_ghost, left_kind, right_kind)
 
         call prepare_exact_solution(config, result%exact)
         info%exact = result%exact
@@ -222,8 +245,21 @@ contains
 
             call info%timers(timer_operator)%start()
             call apply_boundary(q, n, n_ghost, left_kind, right_kind, fixed(:, 1), fixed(:, 2))
-            call spatial_residual(q, n, n_ghost, widths, gamma, flux, residual, end_fluxes)
+            call spatial_residual(q, n, n_ghost, all_widths, gamma, scheme, residual, end_fluxes, &
+                                  positive)
             call info%timers(timer_operator)%stop()
+            if (.not. positive) then
+                ! The face states of q^n do not depend on the step: halving
+                ! it cannot help.
+                text = "the reconstruction gives a face state with density or pressure not"// &
+                       " positive at step "//format_integer(record%steps + 1)//" (t = "// &
+                       format_rounded(record%t*t_ref, 6)//")"
+                if (.not. scheme%reconstruction%positivity) &
+                    text = text//"; the positivity limiter (scheme.positivity = .true.)"// &
+                           " prevents it"
+                call messages%add(text)
+                exit
+            end if
 
             rate = largest_rate(q(:, 1:n), widths, gamma)
             if (prescribed) then
@@ -242,11 +278,35 @@ contains
                 call next_step(record%t, config%time%cfl/rate, t_out(next), step, lands)
             end if
 
-            ! Forward Euler; a step that loses positivity is halved in the
-            ! exploratory mode.
+            ! The stages of the integrator (sod1d_time_integrators), each a
+            ! forward Euler step combined with q^n; the residual of q^n serves
+            ! every attempt. A step that loses positivity at a stage is halved
+            ! in the exploratory mode.
             do attempt = 0, max_halvings
-                q_new = q(:, 1:n) + step*residual
-                positive = admissible(q_new, gamma)
+                q_new = q(:, 1:n)
+                step_flux = 0.0_wp
+                stage_minima = huge(1.0_wp)
+                do i = 1, size(alpha)
+                    if (i == 1) then
+                        stage_residual = residual
+                        stage_fluxes = end_fluxes
+                    else
+                        call info%timers(timer_operator)%start()
+                        work(:, 1:n) = q_new
+                        call apply_boundary(work, n, n_ghost, left_kind, right_kind, &
+                                            fixed(:, 1), fixed(:, 2))
+                        call spatial_residual(work, n, n_ghost, all_widths, gamma, scheme, &
+                                              stage_residual, stage_fluxes, positive)
+                        call info%timers(timer_operator)%stop()
+                        if (.not. positive) exit
+                    end if
+                    q_new = alpha(i)*q(:, 1:n) + (1.0_wp - alpha(i))*(q_new + step*stage_residual)
+                    step_flux = (1.0_wp - alpha(i))* &
+                                (step_flux + step*(stage_fluxes(:, 2) - stage_fluxes(:, 1)))
+                    positive = admissible(q_new, gamma)
+                    if (.not. positive) exit
+                    stage_minima = min(stage_minima, minimum_density_pressure(q_new, gamma))
+                end do
                 if (positive .or. differentiable .or. attempt == max_halvings) exit
                 step = 0.5_wp*step
                 lands = .false.
@@ -268,7 +328,7 @@ contains
             end if
 
             q(:, 1:n) = q_new
-            record%boundary_flux = record%boundary_flux + step*(end_fluxes(:, 2) - end_fluxes(:, 1))
+            record%boundary_flux = record%boundary_flux + step_flux
             record%max_cfl = max(record%max_cfl, step*rate)
             record%steps = record%steps + 1
             if (lands) then
@@ -277,7 +337,7 @@ contains
                 record%t = record%t + step
             end if
             minima = minimum_density_pressure(q(:, 1:n), gamma)
-            record%minima = min(record%minima, minima)
+            record%minima = min(record%minima, stage_minima)
 
             if (lands) then
                 call take_snapshot(next)
@@ -469,8 +529,14 @@ contains
             call logger%message("sod1d "//version_string//": "//info%input_name)
             line = trim(config%initial_condition%problem)//", "//format_integer(n)//" cells ("// &
                    trim(config%mesh%spacing)//"), "//trim(config%scheme%flux)//" flux, "// &
-                   trim(config%scheme%reconstruction)//" reconstruction, "// &
-                   trim(config%time%integrator)//", "
+                   trim(config%scheme%reconstruction)//" reconstruction"
+            if (config%scheme%reconstruction == "muscl") then
+                line = line//" ("//trim(config%scheme%variables)//" variables, "// &
+                       trim(config%scheme%limiter)//" limiter"
+                if (config%scheme%positivity) line = line//", positivity limiter"
+                line = line//")"
+            end if
+            line = line//", "//trim(config%time%integrator)//", "
             if (prescribed) then
                 line = line//"dt = "//format_real(config%time%dt)
             else

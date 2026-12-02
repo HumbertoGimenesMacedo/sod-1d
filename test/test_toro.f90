@@ -183,7 +183,7 @@ contains
             call run_test(error, 2, i, result, messages)
             if (allocated(error)) return
             if (i == roe) then
-                call check(error,.not. result%completed .and. messages%count() == 1, &
+                call check(error, messages%count() == 1 .and. .not. result%completed, &
                            "the Roe flux finishes test 2")
                 if (allocated(error)) return
                 call check(error, index(messages%get(1), "not positive") > 0, &

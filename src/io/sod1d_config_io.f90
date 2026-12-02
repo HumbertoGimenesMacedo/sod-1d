@@ -136,6 +136,9 @@ contains
             call write_text(unit, "mode", scheme%mode)
             call write_text(unit, "flux", scheme%flux)
             call write_text(unit, "reconstruction", scheme%reconstruction)
+            call write_text(unit, "variables", scheme%variables)
+            call write_text(unit, "limiter", scheme%limiter)
+            call write_logical(unit, "positivity", scheme%positivity)
             call write_real(unit, "smoothing", scheme%smoothing)
             call write_real(unit, "entropy_fix", scheme%entropy_fix)
             write (unit, '(a)') "/"
@@ -584,10 +587,13 @@ contains
 
         character(len=*), parameter :: group = "scheme"
         character(len=*), parameter :: text_variables(*) = [character(len=14) :: &
-                                                            "mode", "flux", "reconstruction"]
-        character(len=name_len) :: mode, flux, reconstruction
+                                                            "mode", "flux", "reconstruction", &
+                                                            "variables", "limiter"]
+        character(len=name_len) :: mode, flux, reconstruction, variables, limiter
+        logical :: positivity
         real(wp) :: smoothing, entropy_fix
-        namelist /scheme/ mode, flux, reconstruction, smoothing, entropy_fix
+        namelist /scheme/ mode, flux, reconstruction, variables, limiter, positivity, &
+            smoothing, entropy_fix
         character(len=msg_len) :: msg
         character(len=:), allocatable :: record
         integer :: stat, k
@@ -595,6 +601,9 @@ contains
         mode = values%mode
         flux = values%flux
         reconstruction = values%reconstruction
+        variables = values%variables
+        limiter = values%limiter
+        positivity = values%positivity
         smoothing = values%smoothing
         entropy_fix = values%entropy_fix
 
@@ -612,6 +621,9 @@ contains
         values%mode = normalized(mode)
         values%flux = normalized(flux)
         values%reconstruction = normalized(reconstruction)
+        values%variables = normalized(variables)
+        values%limiter = normalized(limiter)
+        values%positivity = positivity
         values%smoothing = smoothing
         values%entropy_fix = entropy_fix
     end subroutine read_scheme
@@ -779,6 +791,19 @@ contains
 
         write (unit, '(a)') "    "//name//" = "//format_integer(i)
     end subroutine write_integer
+
+    !> Writes "    name = .true." or "    name = .false." for a logical.
+    subroutine write_logical(unit, name, value)
+        integer, intent(in) :: unit
+        character(len=*), intent(in) :: name
+        logical, intent(in) :: value
+
+        if (value) then
+            write (unit, '(a)') "    "//name//" = .true."
+        else
+            write (unit, '(a)') "    "//name//" = .false."
+        end if
+    end subroutine write_logical
 
     !> Writes "    name = "value"" for a string.
     subroutine write_text(unit, name, text)

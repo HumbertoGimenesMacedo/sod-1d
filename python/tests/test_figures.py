@@ -42,6 +42,18 @@ def test_profiles_and_zoom(sod_run, style, tmp_path):
         tmp_path / "c",
         style,
     )
+    # Logarithmic axes for the density and the pressure, legend below.
+    figure = figures.profiles(
+        [(run.solution(0), "t1"), (run.solution(), "t2")],
+        run.exact(),
+        style,
+        log=("rho", "p"),
+        legend="below",
+    )
+    scales = [ax.get_yscale() for ax in figure.axes]
+    assert scales == ["log", "linear", "log"]
+    assert len(figure.legends) == 1
+    written(figure, tmp_path / "d", style)
 
 
 def test_convergence_and_cost(style, tmp_path):

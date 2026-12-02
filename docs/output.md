@@ -59,12 +59,12 @@ does not exist or is not finite is `null`.
 | `mesh` | number of `cells`, `smallest_width` and `largest_width` |
 | `restart` | `null`, or the `checkpoint` the run continued, with its `step` and `time` |
 | `steps`, `time` | time steps taken and time reached |
-| `halvings` | steps halved to keep density and pressure positive (exploratory mode) |
+| `halvings` | steps halved to keep density and pressure positive at every stage (exploratory mode) |
 | `largest_cfl` | largest CFL number of the steps |
 | `snapshots` | one object per solution written: `index` $k$, `time` $t_k$, `step`, `file`, its `conservation` and its `errors` |
 | `exact_solution` | whether the case has one (`available`), `valid_until` (`null`: at every time), a `note` and, for the Riemann problem, its waves (`riemann`) |
 | `conservation` | totals of mass, momentum and energy: `initial_totals`, `final_totals`, `boundary_flux`, `defect` |
-| `positivity` | `smallest_density` and `smallest_pressure` of the whole run |
+| `positivity` | `smallest_density` and `smallest_pressure` of the cell averages of the whole run, at every stage of the steps |
 | `timings` | wall-clock and processor seconds of the run (`total`) and of its parts: `setup`, `spatial_operator`, `output` |
 
 ### Errors
@@ -157,8 +157,8 @@ given more steps. The snapshot $k$ is at $k\, t_{\mathrm{final}} / n$ of the
 configuration in use, so keeping $t_{\mathrm{final}} / n$ unchanged continues
 the numbering of the earlier snapshots. The checkpoint must come from the same
 kind of machine, since it is written in its byte order, and from a version
-of sod1d with the same format of checkpoints (format 2 since the version after
-0.1.0, whose format 1 had no conservation in the snapshots).
+of sod1d with the same format of checkpoints (format 2 since version 0.2.0;
+the format 1 of version 0.1.0 had no conservation in the snapshots).
 
 ## Progress messages
 
@@ -166,11 +166,18 @@ The run writes to the standard output a description of the case, a progress
 line every `output.log_every` steps and a summary at the end:
 
 ```text
-sod1d 0.1.0: cases/sod.nml
+sod1d 0.2.0: cases/sod.nml
 riemann, 400 cells (uniform), rusanov flux, constant reconstruction, forward_euler, CFL 0.8, to t = 0.2 (exploratory mode)
 step 100  t = 0.093633 (46.82%)  dt = 0.000912193  CFL = 0.8  min rho = 0.125  min p = 0.1
 step 200  t = 0.184863 (92.43%)  dt = 0.000912427  CFL = 0.8  min rho = 0.125  min p = 0.1
 completed: 217 steps, t = 0.2, 0.0239 s; results in results/sod
+```
+
+With MUSCL the description names the variables, the limiter and whether the
+positivity limiter is on:
+
+```text
+riemann, 900 cells (uniform), hllc flux, muscl reconstruction (primitive variables, van_albada limiter, positivity limiter), ssp_rk3, CFL 0.45, to t = 6.0 (exploratory mode)
 ```
 
 Problems that stop the run are written to the standard error, and the program

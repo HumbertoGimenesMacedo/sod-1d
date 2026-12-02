@@ -334,7 +334,8 @@ contains
                                                    "cases/shu_osher.nml", &
                                                    "cases/density_wave.nml", "cases/toro_1.nml", &
                                                    "cases/toro_2.nml", "cases/toro_3.nml", &
-                                                   "cases/toro_4.nml", "cases/toro_5.nml"]
+                                                   "cases/toro_4.nml", "cases/toro_5.nml", &
+                                                   "cases/leblanc.nml"]
         type(simulation_config_t) :: config
         type(message_list_t) :: messages
         logical :: exists

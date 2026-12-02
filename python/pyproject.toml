@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sod1d-post"
-version = "0.2.0.dev0"
+version = "0.2.0"
 description = "Post-processing of the results of sod1d: figures, solution metrics and LaTeX tables"
 readme = "README.md"
 requires-python = ">=3.11"

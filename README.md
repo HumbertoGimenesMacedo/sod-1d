@@ -19,10 +19,12 @@
 **Sod-1D** is a finite-volume solver for the one-dimensional Euler equations
 of gas dynamics, written in modern Fortran. It solves shock tubes and Riemann
 problems, in open and closed tubes, with eight numerical fluxes, from
-Godunov's exact Riemann solver to HLLC, Roe and AUSM+, and it compares every
-result with the exact solution given by its own exact Riemann solver. A Python
-package measures the shocks and contacts and draws the figures of the
-verification. Second-order reconstruction, implicit integration, two gases
+Godunov's exact Riemann solver to HLLC, Roe and AUSM+, at first order or at
+second order with MUSCL reconstruction, slope limiters, a
+positivity-preserving limiter and strong-stability-preserving Runge–Kutta
+methods, and it compares every result with the exact solution given by its
+own exact Riemann solver. A Python package measures the shocks and contacts
+and draws the figures of the verification. Implicit integration, two gases
 and a discrete adjoint come next, phase by phase, as the
 [roadmap](ROADMAP.md) describes.
 
@@ -48,9 +50,14 @@ exact solution.</em></p>
 - **Eight numerical fluxes.** Rusanov, HLL, HLLC, Roe with Harten's entropy
   fix, Godunov, Steger–Warming, van Leer and AUSM+; all but Godunov's have
   smooth versions for differentiation, and four have analytic Jacobians.
+- **Second order.** MUSCL reconstruction of the primitive, conservative or
+  characteristic variables with five slope limiters, a positivity-preserving
+  limiter and the SSP-RK2 and SSP-RK3 methods: order 2 on smooth flows,
+  sharper contacts and shocks, and positive densities and pressures on the
+  near vacuum of Leblanc's shock tube.
 - **A robust solver.** Uniform and sine meshes; transmissive, reflective,
   periodic and Dirichlet boundaries; adaptive or prescribed time steps;
-  conservation to rounding error; positivity guarded at every step;
+  conservation to rounding error; positivity guarded at every stage;
   checkpoints with bit-for-bit restarts.
 - **Verification built in.** Every run reports its errors against the exact
   solution; the test suites run Toro's five tests with every flux; one command
@@ -115,20 +122,37 @@ smear it. Bottom row: Godunov, Roe, HLLC and AUSM+, which resolve a stationary c
 and keep it within a few cells. The errors of every flux in the five tests are in
 <a href="docs/numerical-fluxes.md#tests-and-results">docs/numerical-fluxes.md</a>.</em></p>
 
+### First and second order
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/second_order_dark.png">
+    <img alt="First and second order against the exact solutions: the contact and the shock of Sod's problem, the convergence on a smooth density wave, and the density and pressure of Leblanc's shock tube" src="docs/figures/second_order_light.png" width="100%">
+  </picture>
+</p>
+
+<p align="center"><em>The first-order scheme (gray) and MUSCL with SSP-RK3 (red), both with the
+HLLC flux, against the exact solutions (lines). Top left: the contact and the shock of Sod's
+problem on 200 cells; MUSCL keeps the contact within less than half as many cells. Top right:
+the smooth density wave after one period, whose error falls as N⁻¹ at first order and as N⁻²
+at second order. Bottom: Leblanc's shock tube [9] on 900 cells, density and pressure on
+logarithmic axes; across its pressure ratio of 10⁹ the positivity-preserving limiter keeps both
+positive. The methods are described in <a href="docs/reconstruction.md">docs/reconstruction.md</a>.</em></p>
+
 ### Blast waves and a shock meeting an entropy wave
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/figures/blast_waves_dark.png">
-    <img alt="Density of the blast waves of Woodward and Colella and of the problem of Shu and Osher on 800 cells against 12 800 cells" src="docs/figures/blast_waves_light.png" width="100%">
+    <img alt="Density of the blast waves of Woodward and Colella and of the problem of Shu and Osher on 800 cells at first and second order against the second order on 6400 cells" src="docs/figures/blast_waves_light.png" width="100%">
   </picture>
 </p>
 
-<p align="center"><em>Two problems without an exact solution, against the same scheme on 16
-times as many cells: the interacting blast waves of Woodward and Colella [7] and the shock of Shu
-and Osher [8], which turns an entropy wave into short waves behind it. On 800 cells the
-first-order scheme rounds the peaks and damps the short waves; the second-order schemes of
-phase 7 are meant for these problems.</em></p>
+<p align="center"><em>Two problems without an exact solution, on 800 cells at first order (gray)
+and at second order (red), against the second order on 6400 cells: the interacting blast waves of
+Woodward and Colella [7] and the shock of Shu and Osher [8], which turns an entropy wave into
+short waves behind it. The first-order scheme rounds the peaks and damps the short waves; MUSCL
+keeps the peaks and most of the short waves.</em></p>
 
 ### Waves in a closed tube
 
@@ -226,14 +250,16 @@ defaults are Sod's problem; [`cases/sod.nml`](cases/sod.nml) writes them out:
 ```
 
 The folder [`cases/`](cases) also has Sod's problem between two walls, the
-five tests of Toro [3], the blast waves of Woodward and Colella [7], the
-problem of Shu and Osher [8], a smooth density wave and the shock tube of the
-original course project in SI units. Any parameter can be changed on the
-command line, for example the flux, among the eight of
-[`docs/numerical-fluxes.md`](docs/numerical-fluxes.md):
+five tests of Toro [3], Leblanc's shock tube [9], the blast waves of Woodward
+and Colella [7], the problem of Shu and Osher [8], a smooth density wave and
+the shock tube of the original course project in SI units. Any parameter can
+be changed on the command line, for example the flux, among the eight of
+[`docs/numerical-fluxes.md`](docs/numerical-fluxes.md), or the scheme, to the
+second order of [`docs/reconstruction.md`](docs/reconstruction.md):
 
 ```sh
 fpm run -- run cases/toro_5.nml scheme.flux=hllc mesh.n_cells=200
+fpm run -- run cases/sod.nml scheme.reconstruction=muscl scheme.flux=hllc time.integrator=ssp_rk3 time.cfl=0.45
 ```
 
 ### Commands
@@ -287,7 +313,7 @@ fpm run -- run cases/sod.nml
 ```
 
 ```text
-sod1d 0.1.0: cases/sod.nml
+sod1d 0.2.0: cases/sod.nml
 riemann, 400 cells (uniform), rusanov flux, constant reconstruction, forward_euler, CFL 0.8, to t = 0.2 (exploratory mode)
 step 100  t = 0.093633 (46.82%)  dt = 0.000912193  CFL = 0.8  min rho = 0.125  min p = 0.1
 step 200  t = 0.184863 (92.43%)  dt = 0.000912427  CFL = 0.8  min rho = 0.125  min p = 0.1
@@ -326,7 +352,7 @@ The solver is built in phases, one pull request each, following the
 | First-order solver | uniform and sine meshes; transmissive, reflective, periodic and Dirichlet boundaries; Rusanov flux [11]; forward Euler with adaptive or prescribed steps; errors against the exact solutions, conservation and positivity diagnostics; CSV and JSON output, checkpoints and restart; `sod1d run` | ✅ phase 4, v0.1.0 |
 | Post-processing | Python package `sod1d_post`: figures for papers and reports, LaTeX tables; positions and widths of shocks and contacts, overshoots, entropy errors, wall heating, work–precision diagrams; one command regenerates the [verification](docs/verification) | ✅ phase 5 |
 | Numerical fluxes | Godunov [10], HLL [14] with the wave speeds of [15], HLLC [16, 17], Roe [12] with Harten's entropy fix [13], Steger–Warming [18], van Leer [19], AUSM+ [20], all but Godunov's differentiable with smoothing, analytic Jacobians of four of them; Toro's five tests with every flux ([docs/numerical-fluxes.md](docs/numerical-fluxes.md)) | ✅ phase 6 |
-| Second order | MUSCL [21], van Albada [22] and classic limiters, positivity-preserving limiter [24, 25], SSP Runge–Kutta [23] | 🔜 phase 7, v0.2.0 |
+| Second order | MUSCL [21] of the primitive, conservative or characteristic variables; the van Albada [22], minmod and superbee [28], MC [29] and van Leer [30] limiters; the positivity-preserving limiter [24, 25]; SSP-RK2 and SSP-RK3 [23, 31]; Leblanc's shock tube [9] ([docs/reconstruction.md](docs/reconstruction.md)) | ✅ phase 7, v0.2.0 |
 | Implicit integration | θ-method solved by Newton's method, block-banded LU | phase 8, v0.3.0 |
 | Classic schemes | Harten [13], Lax–Wendroff, MacCormack, Beam–Warming | phase 9, v0.4.0 |
 | Two gases | gases with different ratios of specific heats, conservative and quasi-conservative formulations [26, 27] | phase 10, v0.5.0 |
@@ -346,7 +372,9 @@ against the closed forms of the shock-tube relations [5].
 |---|---|
 | Conservation, closed tube to t = 2 and periodic density wave | defect below 2.3·10⁻¹⁴ at every snapshot |
 | Sod's problem, Rusanov flux, 800 → 1600 cells | observed orders in L¹: ρ 0.63, u 0.76, p 0.78, between the ½ set by the contact and the 1 set by the shock |
-| Smooth density wave | observed order rising to 0.97 |
+| Smooth density wave | observed order rising to 0.97 at first order; 2.16 with MUSCL and the van Albada limiter (1.91 to 2.04 with the other limiters), 400 → 800 cells |
+| Sod's problem, MUSCL and HLLC, 1600 cells | L¹ error of ρ 4.8 times smaller than at first order with the same flux; the contact spread over 10 cells instead of 37 |
+| Leblanc's shock tube [9] and Toro's test 2, MUSCL | with the positivity-preserving limiter all 30 combinations of variables and limiters end without halved steps; without it 14 fail |
 | Toro's five tests, every flux | every run ends, but Roe's in test 2 (negative pressure, as for any linearized flux); no flux is less accurate than Rusanov's |
 | Stationary contact | exact for Godunov, Roe, HLLC and AUSM+ |
 | Test suites | Fortran (test-drive) with gfortran 13 and 14 on Linux and Windows, debug and release; Python (pytest), run with the solver |
@@ -354,8 +382,8 @@ against the closed forms of the shock-tube relations [5].
 The figures and tables behind these numbers are in
 [`docs/verification`](docs/verification), regenerated by one command of the
 post-processing package. The campaign of phase 11 adds Lax's problem [2], the
-tests of Liska and Wendroff [6], Leblanc's shock tube [9], shock tubes with two
-gases [26, 27] and the pressure ratios 5 to 100 of the original course project;
+tests of Liska and Wendroff [6], shock tubes with two gases [26, 27] and the
+pressure ratios 5 to 100 of the original course project;
 the criteria (norms, expected rates, conservation, positivity) are listed in
 the [roadmap](ROADMAP.md#verification-criteria).
 
@@ -366,6 +394,7 @@ the [roadmap](ROADMAP.md#verification-criteria).
 | [`docs/input.md`](docs/input.md) | input files, every parameter, validation, units, the differentiable mode |
 | [`docs/output.md`](docs/output.md) | solutions, run metadata, checkpoints and restart |
 | [`docs/numerical-fluxes.md`](docs/numerical-fluxes.md) | the eight fluxes, smoothing, Jacobians, results on Toro's tests |
+| [`docs/reconstruction.md`](docs/reconstruction.md) | the second order: MUSCL, slope limiters, the positivity-preserving limiter, SSP Runge–Kutta methods |
 | [`docs/post-processing.md`](docs/post-processing.md) | the Python package: metrics, figures, tables, the regeneration |
 | [`docs/verification`](docs/verification) | figures and tables of the current schemes |
 | [`ROADMAP.md`](ROADMAP.md) | the phases, their decisions and the verification criteria |
@@ -382,8 +411,9 @@ src/       modules of the solver: base/ (kinds, strings, messages, units,
            state, flux and eigensystem), config/ (configuration and
            validation), io/ (input and output files, metadata, checkpoints),
            exact/ (exact solutions), fv/ (mesh, state, boundary conditions,
-           initial data, numerical fluxes and their Jacobians, spatial
-           operator, time step), diag/ (diagnostics), solver/ (the simulation)
+           initial data, numerical fluxes and their Jacobians, limiters,
+           reconstruction, positivity limiter, spatial operator, time step,
+           time integrators), diag/ (diagnostics), solver/ (the simulation)
 cases/     example input files
 test/      test suites (test-drive) and, in data/, reference solutions
 python/    post-processing package sod1d_post and its tests (pytest)
@@ -395,7 +425,7 @@ legacy/    the original MATLAB code (CC-299, 2023)
 ## References
 
 <details>
-<summary>The 27 works cited on this page</summary>
+<summary>The 31 works cited on this page</summary>
 
 The shock-tube problem and its exact solution:
 
@@ -435,6 +465,13 @@ Two gases:
 
 26. R. Abgrall, How to prevent pressure oscillations in multicomponent flow calculations: a quasi conservative approach, *J. Comput. Phys.* 125(1), 150–160, 1996. [doi:10.1006/jcph.1996.0085](https://doi.org/10.1006/jcph.1996.0085)
 27. K.-M. Shyue, An efficient shock-capturing algorithm for compressible multicomponent problems, *J. Comput. Phys.* 142(1), 208–242, 1998. [doi:10.1006/jcph.1998.5930](https://doi.org/10.1006/jcph.1998.5930)
+
+Limiters and time integration:
+
+28. P. L. Roe, Characteristic-based schemes for the Euler equations, *Annu. Rev. Fluid Mech.* 18, 337–365, 1986. [doi:10.1146/annurev.fl.18.010186.002005](https://doi.org/10.1146/annurev.fl.18.010186.002005)
+29. B. van Leer, Towards the ultimate conservative difference scheme. IV. A new approach to numerical convection, *J. Comput. Phys.* 23(3), 276–299, 1977. [doi:10.1016/0021-9991(77)90095-X](https://doi.org/10.1016/0021-9991(77)90095-X)
+30. B. van Leer, Towards the ultimate conservative difference scheme. II. Monotonicity and conservation combined in a second-order scheme, *J. Comput. Phys.* 14(4), 361–370, 1974. [doi:10.1016/0021-9991(74)90019-9](https://doi.org/10.1016/0021-9991(74)90019-9)
+31. C.-W. Shu and S. Osher, Efficient implementation of essentially non-oscillatory shock-capturing schemes, *J. Comput. Phys.* 77(2), 439–471, 1988. [doi:10.1016/0021-9991(88)90177-5](https://doi.org/10.1016/0021-9991(88)90177-5)
 
 [`docs/references.bib`](docs/references.bib) holds these and the other works
 cited in the roadmap, in BibTeX format.
