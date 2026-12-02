@@ -6,10 +6,12 @@ default, and the defaults are Sod's problem on $[0, 1]$ with 400 cells, solved
 to $t = 0.2$ by the first-order scheme. An empty file is therefore a valid
 case, and [`cases/sod.nml`](../cases/sod.nml) writes those defaults out.
 
-The options listed here are those of the first-order solver with its eight
-numerical fluxes (phase 6); the later phases of the [roadmap](../ROADMAP.md)
-add reconstructions, limiters, integrators, initial conditions and the
-two-gas model. The results of a run are described in
+The options listed here are those of the solver of version 0.2.0: eight
+numerical fluxes (phase 6), the first-order scheme and the second-order MUSCL
+scheme with its limiters and strong-stability-preserving Runge–Kutta methods
+(phase 7, [docs/reconstruction.md](reconstruction.md)); the later phases of
+the [roadmap](../ROADMAP.md) add implicit integration, initial conditions and
+the two-gas model. The results of a run are described in
 [docs/output.md](output.md).
 
 ## Contents
@@ -198,7 +200,11 @@ averages of the sines are computed in closed form. The cases
 [`density_wave.nml`](../cases/density_wave.nml) set up the standard cases, and
 [`toro_1.nml`](../cases/toro_1.nml) to [`toro_5.nml`](../cases/toro_5.nml)
 the five Riemann problems with which Toro compares numerical fluxes, on 100
-cells with the CFL number 0.9.
+cells with the CFL number 0.9. [`leblanc.nml`](../cases/leblanc.nml) is
+Leblanc's shock tube [Guermond et al., 2018]: $\gamma = 5/3$ on $[0, 9]$, the
+jump at $x_0 = 3$ between $[1, 0, (\gamma - 1) 10^{-1}]$ and
+$[10^{-3}, 0, (\gamma - 1) 10^{-10}]$, to $t = 6$, solved at second order with
+the positivity limiter.
 
 ### `&boundary`
 
@@ -220,34 +226,45 @@ ends.
 |---|---|---|---|
 | `mode` | string | `"exploratory"` | `"exploratory"` or `"differentiable"` |
 | `flux` | string | `"rusanov"` | numerical flux: `"rusanov"`, `"hll"`, `"hllc"`, `"roe"`, `"godunov"`, `"steger_warming"`, `"van_leer"` or `"ausm_plus"` ([docs/numerical-fluxes.md](numerical-fluxes.md)) |
-| `reconstruction` | string | `"constant"` | reconstruction in each cell: `"constant"` (first order) |
-| `smoothing` | real | `0.0` | parameter $\varepsilon$ of the smooth absolute value, maximum and minimum of the fluxes; 0: exact operations |
+| `reconstruction` | string | `"constant"` | reconstruction in each cell: `"constant"` (first order) or `"muscl"` (linear, second order; [docs/reconstruction.md](reconstruction.md)) |
+| `variables` | string | `"primitive"` | variables reconstructed by MUSCL: `"primitive"` ($\rho$, $u$, $p$), `"conservative"` ($\rho$, $\rho u$, $E$) or `"characteristic"` (the wave fields of the Euler equations) |
+| `limiter` | string | `"van_albada"` | slope limiter of MUSCL: `"van_albada"` (smooth), `"minmod"`, `"mc"`, `"superbee"` or `"van_leer"` |
+| `positivity` | logical | `.true.` | positivity-preserving limiter of MUSCL, which keeps the density and the pressure of the face states above $\min(10^{-13}, \bar\rho_j)$ and $\min(10^{-13}, \bar p_j)$ |
+| `smoothing` | real | `0.0` | parameter $\varepsilon$ of the smooth absolute value, maximum and minimum of the fluxes and of the positivity limiter; 0: exact operations |
 | `entropy_fix` | real | `0.1` | parameter $\delta_0$ of Harten's entropy fix of the Roe flux, in $[0, 1]$: the absolute values of the acoustic eigenvalues below $\delta = \delta_0 (\lvert\tilde u\rvert + \tilde a)$ are replaced by a parabola ([docs/numerical-fluxes.md](numerical-fluxes.md#roe)); 0: no fix |
 
 ### `&time`
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `integrator` | string | `"forward_euler"` | time integrator: `"forward_euler"` |
+| `integrator` | string | `"forward_euler"` | time integrator: `"forward_euler"`, `"ssp_rk2"` or `"ssp_rk3"` (strong-stability-preserving Runge–Kutta methods of orders 2 and 3) |
 | `t_final` | real | `0.2` | final time, positive |
-| `cfl` | real | `0.8` | CFL number of the adaptive time step, in $(0, 1]$ for the first-order scheme |
+| `cfl` | real | `0.8` | CFL number of the adaptive time step, in $(0, 1]$ with constant reconstruction and in $(0, 0.5]$ with MUSCL; not used when `dt > 0` |
 | `dt` | real | `0.0` | prescribed time step; 0: adaptive, from `cfl` |
 | `max_steps` | integer | `1000000` | largest number of time steps of the run, counted from $t = 0$ |
 
 The CFL number of a step $\Delta t$ is
 $\nu = \Delta t \max_j (|u_j| + a_j)/\Delta x_j$, with the speed of sound
-$a_j$ of cell $j$. The adaptive step has $\nu$ = `cfl`; a prescribed step
-whose CFL number exceeds the limit of the scheme (1 for the first-order
-scheme) stops the run. In both cases a step that would pass an output time
+$a_j$ of cell $j$. Its limit is 1 with constant reconstruction and 1/2 with
+MUSCL, whatever the integrator: the Runge–Kutta methods are convex
+combinations of forward Euler steps, which keep the properties of a forward
+Euler step under the same limit. The adaptive step has $\nu$ = `cfl`, so the
+default `cfl = 0.8` must be lowered for MUSCL (to 0.45, say); a prescribed
+step whose CFL number exceeds the limit stops the run, and `cfl` is then not
+checked. In both cases a step that would pass an output time
 $t_k$ is shortened to end on it, so the snapshots are at the $t_k$ exactly and
 the run ends exactly at `t_final`; a step that would stop short of $t_k$ by
 less than $10^{-9}$ of its length is stretched to $t_k$ instead, so that the
 rounding errors of the accumulated time never leave a tiny last step.
 
-In the exploratory mode, a step after which some cell has a density or a
-pressure that is not positive is halved and taken again, at most 20 times;
-the number of halvings is reported in `run.json`. The differentiable mode
-stops the run instead.
+In the exploratory mode, a step at a stage of which some cell has a density
+or a pressure that is not positive is halved and taken again, at most 20
+times; the number of halvings is reported in `run.json`. The differentiable
+mode stops the run instead. A reconstruction whose face states are not
+positive (possible with MUSCL without the positivity limiter, near vacuum)
+stops the run at once if it is that of the state at the start of the step,
+which halving cannot change, and counts as a loss of positivity at the later
+stages.
 
 ### `&output`
 
@@ -272,13 +289,15 @@ requires. The validation then demands:
 - `dt > 0`, so that the time steps are prescribed instead of computed from the
   solution;
 - a differentiable flux: every flux but `"godunov"`, which follows the
-  branches of the exact Riemann solver.
+  branches of the exact Riemann solver;
+- with MUSCL, the smooth limiter `"van_albada"`; the other limiters are made
+  of absolute values, minima and maxima, and are refused. The positivity
+  limiter uses smooth minima with the same `smoothing`.
 
 A run in this mode stops if a density or a pressure is not positive after a
-step, instead of halving the step as the exploratory mode does, since a step
-that depends on the solution would make the result non-differentiable. The
-later phases add their own rules (only differentiable limiters, implicit
-steps solved by Newton's method).
+stage, instead of halving the step as the exploratory mode does, since a step
+that depends on the solution would make the result non-differentiable. Phase
+8 adds its own rules (implicit steps solved by Newton's method).
 
 ## Exact solution
 
