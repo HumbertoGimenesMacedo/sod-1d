@@ -91,7 +91,7 @@ The solver is built in phases, one pull request each, following the
 
 | Component | Contents | Status |
 |---|---|---|
-| Physical core | ideal-gas equation of state, Euler flux, Jacobian, eigenvectors, smooth operations | in progress (phase 1) |
+| Physical core | ideal-gas equation of state, Euler flux, Jacobian, eigenvectors, smooth operations | available (phase 1) |
 | Input | namelist input files, validation, command-line overrides | planned (phase 2) |
 | Exact solutions | exact Riemann solver [3, ch. 4] with one ratio of specific heats per side, cell averages, shock reflection at a wall, shock-tube relation [5] | Python Riemann solver available; Fortran planned (phase 3) |
 | First-order solver | mesh, open and closed tubes, Rusanov flux, forward Euler, output, timers | planned (phase 4, v0.1.0) |
@@ -186,7 +186,8 @@ convergence rates, conservation, positivity) are listed in the
 
 ```
 app/       command-line program
-src/       modules of the solver
+src/       modules of the solver (base/: kinds, version, smooth operations;
+           physics/: equation of state, flux and eigensystem)
 test/      test suites (test-drive)
 scripts/   exact Riemann solver in Python and the scripts of the figures
 docs/      documentation, figures and the bibliography (references.bib)
