@@ -55,6 +55,15 @@ def test_run_metadata(sod_run):
     np.testing.assert_allclose(run.widths(), 1.0 / 200)
 
 
+def test_steps_and_newton_iterations(sod_run):
+    run = read_run(sod_run)
+    # Results of versions before 0.3.0, and explicit runs, have no Newton
+    # iterations.
+    assert run.steps == 100 and run.newton_iterations == (0, 0)
+    run.metadata["newton"] = {"iterations": 312, "largest": 5}
+    assert run.newton_iterations == (312, 5)
+
+
 def test_wave_positions(sod_run):
     run = read_run(sod_run)
     positions = run.wave_positions(0.2)

@@ -118,6 +118,44 @@ LABELS: dict[str, tuple[str, str]] = {
         "{case}: first and second order, error against cost",
         "{case}: primeira e segunda ordem, erro contra custo",
     ),
+    "time_step": (r"time step $\Delta t$", r"passo de tempo $\Delta t$"),
+    "l1_distance_rho": (
+        r"distance of $\rho$ to the reference in $L^1$",
+        r"distância de $\rho$ à referência em $L^1$",
+    ),
+    "theta": (r"$\theta = {theta}$", r"$\theta = {theta}$"),
+    "cfl": ("CFL {cfl}", "CFL {cfl}"),
+    "backward_euler_cfl": ("backward Euler, CFL {cfl}", "Euler implícito, CFL {cfl}"),
+    "implicit_first_order": (
+        "first order: Rusanov, analytic Jacobian",
+        "primeira ordem: Rusanov, jacobiana analítica",
+    ),
+    "implicit_second_order": (
+        "MUSCL, HLLC, Jacobian by differences",
+        "MUSCL, HLLC, jacobiana por diferenças",
+    ),
+    "explicit_first_order": ("forward Euler, CFL 0.8", "Euler explícito, CFL 0,8"),
+    "implicit_backward_euler": ("backward Euler, CFL 5", "Euler implícito, CFL 5"),
+    "explicit_second_order": ("SSP-RK3, CFL 0.45", "SSP-RK3, CFL 0,45"),
+    "implicit_trapezoidal": ("trapezoidal rule, CFL 2", "regra do trapézio, CFL 2"),
+    "first_order_rusanov": ("first order, Rusanov", "primeira ordem, Rusanov"),
+    "second_order_hllc": ("MUSCL, HLLC", "MUSCL, HLLC"),
+    "title_time_order": (
+        r"{case}: order in time of the $\theta$-method",
+        r"{case}: ordem no tempo do método $\theta$",
+    ),
+    "title_large_steps": (
+        "{case}, $t = {t}$: backward Euler at large CFL numbers",
+        "{case}, $t = {t}$: Euler implícito com números CFL grandes",
+    ),
+    "title_theta_profiles": (
+        r"{case}, $t = {t}$: MUSCL with $\theta = 1$ and $\theta = 1/2$",
+        r"{case}, $t = {t}$: MUSCL com $\theta = 1$ e $\theta = 1/2$",
+    ),
+    "title_implicit_cost": (
+        "{case}: explicit and implicit steps, error against cost",
+        "{case}: passos explícitos e implícitos, erro contra custo",
+    ),
 }
 
 #: Names of the numerical fluxes in the figures and in the tables (LaTeX,

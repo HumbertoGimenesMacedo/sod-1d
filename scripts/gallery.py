@@ -15,6 +15,11 @@ the reader):
                              convergence on the density wave, and the density
                              and the pressure of Leblanc's shock tube, against
                              the exact solutions
+    implicit_*.png           the theta-method with MUSCL and the HLLC flux:
+                             Sod's problem by backward Euler and by the
+                             trapezoidal rule at the CFL numbers 2 and 10,
+                             against the exact solution, and their errors in
+                             time on the density wave against the time step
     blast_waves_*.png        density of the blast waves of Woodward and
                              Colella and of the problem of Shu and Osher on
                              800 cells at first and second order, against the
@@ -60,6 +65,20 @@ FIRST_ORDER = (
     "time.integrator=forward_euler",
 )
 ORDER_LABELS = ("first order: HLLC, forward Euler", "second order: MUSCL, HLLC, SSP-RK3")
+
+#: The theta-method with MUSCL and the HLLC flux, its Jacobian by differences:
+#: Sod's problem on IMPLICIT_CELLS cells at the CFL numbers IMPLICIT_CFLS, and
+#: the density wave on WAVE_STEP_CELLS cells to t = WAVE_STEP_TIME with the
+#: numbers of steps WAVE_STEPS, against SSP-RK3 with WAVE_REFERENCE_STEPS.
+IMPLICIT = ("scheme.reconstruction=muscl", "scheme.flux=hllc", "time.integrator=theta")
+THETAS = (1.0, 0.5)
+THETA_LABELS = (r"$\theta = 1$, backward Euler", r"$\theta = 1/2$, trapezoidal rule")
+IMPLICIT_CELLS = 400
+IMPLICIT_CFLS = (2, 10)
+WAVE_STEP_CELLS = 100
+WAVE_STEP_TIME = 0.25
+WAVE_STEPS = (10, 20, 40, 80, 160)
+WAVE_REFERENCE_STEPS = 4000
 
 #: The Riemann problems of the first figure: case and title.
 RIEMANN_PROBLEMS = [
@@ -275,6 +294,62 @@ def second_order(sod, waves, leblanc, theme: dict) -> plt.Figure:
     return figure
 
 
+def implicit(sod, steps, distances, theme: dict) -> plt.Figure:
+    """The theta-method: the density of Sod's problem by backward Euler and by
+    the trapezoidal rule at the CFL numbers of IMPLICIT_CFLS, against the
+    exact solution, and the distances of the density wave to its reference
+    against the time step. ``sod`` maps (CFL number, theta) to a run,
+    ``distances`` theta to the distances at the time steps ``steps``."""
+    set_style(theme)
+    figure, axes = plt.subplots(1, 3, figsize=(10.0, 3.6), layout="constrained")
+    colors = (theme["first"], theme["accent"])
+    first = sod[IMPLICIT_CFLS[0], THETAS[0]]
+    faces = first.faces()
+    x = np.linspace(faces[0], faces[-1], 4001)
+    rho = exact_density(first, x)
+    for ax, cfl in zip(axes[:2], IMPLICIT_CFLS, strict=True):
+        (exact,) = ax.plot(x, rho, color=theme["line"], lw=1.4)
+        curves = []
+        for theta, color in zip(THETAS, colors, strict=True):
+            computed = sod[cfl, theta].solution()
+            curves.append(ax.plot(computed.x, computed.rho, color=color, lw=1.1)[0])
+        ax.set_xlim(faces[0], faces[-1])
+        ax.set_title(rf"Sod's problem, {IMPLICIT_CELLS} cells, CFL {cfl}")
+        ax.set_xlabel(r"$x$")
+        ax.set_ylabel(r"$\rho(x,t)$")
+        grid(ax, theme)
+
+    ax = axes[2]
+    dt = np.asarray(steps, dtype=float)
+    for theta, color, marker in zip(THETAS, colors, ("o", "s"), strict=True):
+        ax.loglog(dt, distances[theta], marker=marker, ms=4.5, color=color, lw=1.2)
+    for theta, order in zip(THETAS, (1.0, 2.0), strict=True):
+        anchor = 0.4 * distances[theta][-1]
+        ax.loglog(dt, anchor * (dt / dt[-1]) ** order, color=theme["text"], lw=0.8, ls=(0, (4, 3)))
+        ax.text(
+            dt[0] * 1.12,
+            anchor * (dt[0] / dt[-1]) ** order,
+            rf"slope ${order:g}$",
+            ha="left",
+            va="center",
+            fontsize=10,
+        )
+    ax.set_xlim(dt[-1] / 1.3, dt[0] * 3.2)
+    # The steps are WAVE_STEP_TIME / m = 1/40, ..., 1/640.
+    ax.set_xticks(dt, [rf"$1/{round(1.0 / d)}$" for d in dt])
+    ax.minorticks_off()
+    ax.set_title(r"Density wave: error in time of $\rho$")
+    ax.set_xlabel(r"time step $\Delta t$")
+    grid(ax, theme)
+    figure.legend(
+        [exact, *curves],
+        ["exact", *THETA_LABELS],
+        loc="outside lower center",
+        ncol=3,
+    )
+    return figure
+
+
 def blast_waves(triples, theme: dict) -> plt.Figure:
     """Density of the problems without an exact solution at first and second
     order against the second order on a fine mesh."""
@@ -442,11 +517,54 @@ def main() -> None:
         closed = sod1d.run(
             "sod_closed.nml", work / "closed", flux, "output.n_snapshots=400", exact=False
         )
+        implicit_sod = {
+            (cfl, theta): sod1d.run(
+                "sod.nml",
+                work / f"sod_theta_{theta}_{cfl}",
+                f"mesh.n_cells={IMPLICIT_CELLS}",
+                *IMPLICIT,
+                f"time.theta={theta}",
+                f"time.cfl={cfl}",
+                exact=False,
+            )
+            for cfl in IMPLICIT_CFLS
+            for theta in THETAS
+        }
+        wave = ("density_wave.nml", f"mesh.n_cells={WAVE_STEP_CELLS}", *IMPLICIT[:2])
+        final = f"time.t_final={WAVE_STEP_TIME}"
+        reference = sod1d.run(
+            wave[0],
+            work / "wave_reference",
+            *wave[1:],
+            "time.integrator=ssp_rk3",
+            final,
+            f"time.dt={WAVE_STEP_TIME / WAVE_REFERENCE_STEPS!r}",
+            exact=False,
+        ).solution()
+        steps = [WAVE_STEP_TIME / m for m in WAVE_STEPS]
+        distances = {}
+        for theta in THETAS:
+            distances[theta] = []
+            for m, dt in zip(WAVE_STEPS, steps, strict=True):
+                run = sod1d.run(
+                    wave[0],
+                    work / f"wave_theta_{theta}_{m}",
+                    *wave[1:],
+                    IMPLICIT[2],
+                    f"time.theta={theta}",
+                    final,
+                    f"time.dt={dt!r}",
+                    exact=False,
+                )
+                distances[theta].append(
+                    float(np.sum(run.widths() * np.abs(run.solution().rho - reference.rho)))
+                )
         for name, theme in THEMES.items():
             for stem, figure in (
                 ("riemann_problems", riemann_problems(riemann, theme)),
                 ("fluxes", fluxes(toro_5, theme)),
                 ("second_order", second_order(sod, waves, leblanc, theme)),
+                ("implicit", implicit(implicit_sod, steps, distances, theme)),
                 ("blast_waves", blast_waves(triples, theme)),
                 ("closed_tube", closed_tube(closed, theme)),
             ):

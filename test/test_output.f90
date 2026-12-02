@@ -121,6 +121,8 @@ contains
         written%config_text = "&mesh"//new_line("a")//"    n_cells = 5"//new_line("a")//"/"
         written%record%steps = 123
         written%record%halvings = 2
+        written%record%newton_iterations = 456
+        written%record%largest_newton = 9
         written%record%t = 1.0_wp/3.0_wp
         written%record%max_cfl = 0.8_wp
         written%record%initial_totals = [1.0_wp, -2.0e-300_wp, 3.5_wp]
@@ -150,7 +152,9 @@ contains
         call check(error, read_back%config_text == written%config_text, "configuration")
         if (allocated(error)) return
         call check(error, read_back%record%steps == 123 .and. read_back%record%halvings == 2 &
-                   .and. size(read_back%record%snapshots) == 2, "counters")
+                   .and. read_back%record%newton_iterations == 456 .and. &
+                   read_back%record%largest_newton == 9 .and. &
+                   size(read_back%record%snapshots) == 2, "counters")
         if (allocated(error)) return
         call check_close(error, [read_back%record%t, read_back%record%max_cfl, &
                                  read_back%record%initial_totals, &

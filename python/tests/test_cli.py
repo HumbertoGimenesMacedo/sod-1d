@@ -51,6 +51,16 @@ def test_quick_regeneration(tmp_path):
         "toro_second_order.md",
         "second_order_shu_osher.png",
     } <= names
+    assert {
+        "implicit_time_order.png",
+        "implicit_time_order_first.md",
+        "implicit_time_order_second.tex",
+        "implicit_sod_profiles.png",
+        "implicit_sod_steps.md",
+        "implicit_theta_profiles.png",
+        "implicit_theta_sod.tex",
+        "implicit_work_precision.png",
+    } <= names
     readme = (tmp_path / "out" / "README.md").read_text()
     assert "## Closed tube" in readme and "sod_closed_xt.png" in readme
     # The Roe flux fails in Toro's test 2; the study reports it and goes on.
@@ -58,4 +68,6 @@ def test_quick_regeneration(tmp_path):
     # Without the positivity limiter some reconstructions fail; the study
     # reports them and goes on.
     assert "## Leblanc's shock tube" in readme and "## The positivity limiter" in readme
+    assert "## Order in time of the θ-method" in readme
+    assert "## Cost of the implicit steps" in readme
     assert "fails at step" in (tmp_path / "out" / "positivity_limiter.md").read_text()

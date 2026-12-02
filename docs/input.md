@@ -6,12 +6,13 @@ default, and the defaults are Sod's problem on $[0, 1]$ with 400 cells, solved
 to $t = 0.2$ by the first-order scheme. An empty file is therefore a valid
 case, and [`cases/sod.nml`](../cases/sod.nml) writes those defaults out.
 
-The options listed here are those of the solver of version 0.2.0: eight
+The options listed here are those of the solver of version 0.3.0: eight
 numerical fluxes (phase 6), the first-order scheme and the second-order MUSCL
 scheme with its limiters and strong-stability-preserving Runge–Kutta methods
-(phase 7, [docs/reconstruction.md](reconstruction.md)); the later phases of
-the [roadmap](../ROADMAP.md) add implicit integration, initial conditions and
-the two-gas model. The results of a run are described in
+(phase 7, [docs/reconstruction.md](reconstruction.md)), and the implicit
+θ-method solved by Newton's method (phase 8, [docs/implicit.md](implicit.md));
+the later phases of the [roadmap](../ROADMAP.md) add the classic schemes of
+the legacy code, initial conditions and the two-gas model. The results of a run are described in
 [docs/output.md](output.md).
 
 ## Contents
@@ -237,18 +238,27 @@ ends.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `integrator` | string | `"forward_euler"` | time integrator: `"forward_euler"`, `"ssp_rk2"` or `"ssp_rk3"` (strong-stability-preserving Runge–Kutta methods of orders 2 and 3) |
+| `integrator` | string | `"forward_euler"` | time integrator: `"forward_euler"`, `"ssp_rk2"` or `"ssp_rk3"` (strong-stability-preserving Runge–Kutta methods of orders 2 and 3), or `"theta"`, the implicit θ-method ([docs/implicit.md](implicit.md)) |
 | `t_final` | real | `0.2` | final time, positive |
-| `cfl` | real | `0.8` | CFL number of the adaptive time step, in $(0, 1]$ with constant reconstruction and in $(0, 0.5]$ with MUSCL; not used when `dt > 0` |
+| `cfl` | real | `0.8` | CFL number of the adaptive time step, in $(0, 1]$ with constant reconstruction and in $(0, 0.5]$ with MUSCL, any positive number with `"theta"`; not used when `dt > 0` |
 | `dt` | real | `0.0` | prescribed time step; 0: adaptive, from `cfl` |
 | `max_steps` | integer | `1000000` | largest number of time steps of the run, counted from $t = 0$ |
+| `theta` | real | `1.0` | $\theta$ of the θ-method, in $[1/2, 1]$: 1 is backward Euler, 1/2 the trapezoidal rule |
+| `newton_tolerance` | real | `1e-10` | Newton's method stops when $\max_{j,c} \lvert R_{c,j} \rvert / W_c$ is at most this, in $(0, 1)$ |
+| `newton_max_iterations` | integer | `25` | most Newton iterations of a step, at least 1 |
+| `linearized` | logical | `.false.` | one Newton iteration per step (the linearized θ-method); not in the differentiable mode |
+| `jacobian` | string | `"auto"` | Jacobian of Newton's method: `"analytic"` (constant reconstruction with the fluxes `rusanov`, `hll`, `steger_warming` and `van_leer`), `"finite_differences"` (every scheme) or `"auto"`, the analytic one where it exists |
+
+The parameters of the θ-method are checked whatever the integrator, so that
+a case can switch to it from the command line (`time.integrator=theta`).
 
 The CFL number of a step $\Delta t$ is
 $\nu = \Delta t \max_j (|u_j| + a_j)/\Delta x_j$, with the speed of sound
 $a_j$ of cell $j$. Its limit is 1 with constant reconstruction and 1/2 with
-MUSCL, whatever the integrator: the Runge–Kutta methods are convex
+MUSCL, whatever the explicit integrator: the Runge–Kutta methods are convex
 combinations of forward Euler steps, which keep the properties of a forward
-Euler step under the same limit. The adaptive step has $\nu$ = `cfl`, so the
+Euler step under the same limit. The θ-method has no limit: for
+$\theta \ge 1/2$ it is A-stable, and the CFL number only sets the accuracy. The adaptive step has $\nu$ = `cfl`, so the
 default `cfl = 0.8` must be lowered for MUSCL (to 0.45, say); a prescribed
 step whose CFL number exceeds the limit stops the run, and `cfl` is then not
 checked. In both cases a step that would pass an output time
@@ -258,9 +268,11 @@ less than $10^{-9}$ of its length is stretched to $t_k$ instead, so that the
 rounding errors of the accumulated time never leave a tiny last step.
 
 In the exploratory mode, a step at a stage of which some cell has a density
-or a pressure that is not positive is halved and taken again, at most 20
-times; the number of halvings is reported in `run.json`. The differentiable
-mode stops the run instead. A reconstruction whose face states are not
+or a pressure that is not positive, or an implicit step whose Newton
+iterations fail (no convergence within `newton_max_iterations`, a singular
+matrix or states that are not positive), is halved and taken again, at most
+20 times; the number of halvings is reported in `run.json`. The
+differentiable mode stops the run instead. A reconstruction whose face states are not
 positive (possible with MUSCL without the positivity limiter, near vacuum)
 stops the run at once if it is that of the state at the start of the step,
 which halving cannot change, and counts as a loss of positivity at the later
@@ -294,10 +306,17 @@ requires. The validation then demands:
   of absolute values, minima and maxima, and are refused. The positivity
   limiter uses smooth minima with the same `smoothing`.
 
+- with the θ-method, Newton's method to `newton_tolerance`, not the
+  linearized steps: the step of the linearized θ-method contains the Jacobian
+  of $\mathbf L$, so its derivatives need second derivatives of
+  $\mathbf L$, while the solution of Newton's method is defined by
+  $\mathbf R(\mathbf Q^{n+1}) = \mathbf 0_{\mathbb R^{3N}}$, whose
+  derivatives need only first ones.
+
 A run in this mode stops if a density or a pressure is not positive after a
-stage, instead of halving the step as the exploratory mode does, since a step
-that depends on the solution would make the result non-differentiable. Phase
-8 adds its own rules (implicit steps solved by Newton's method).
+stage, or if Newton's method fails, instead of halving the step as the
+exploratory mode does, since a step that depends on the solution would make
+the result non-differentiable.
 
 ## Exact solution
 

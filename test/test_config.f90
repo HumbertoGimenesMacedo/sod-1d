@@ -30,6 +30,7 @@ contains
                     new_unittest("checks of &boundary", test_boundary_checks), &
                     new_unittest("checks of &scheme", test_scheme_checks), &
                     new_unittest("checks of &time", test_time_checks), &
+                    new_unittest("checks of the implicit steps", test_implicit_checks), &
                     new_unittest("checks of &output", test_output_checks), &
                     new_unittest("every problem is reported", test_all_reported) &
                     ]
@@ -120,8 +121,26 @@ contains
         end if
         b = a
         b%output%folder = "results/other"
+        if (same_config(a, b)) then
+            call test_failed(error, "configurations with different folders are equal")
+            return
+        end if
+        b = a
+        b%time%theta = 0.5_wp
+        if (same_config(a, b)) then
+            call test_failed(error, "configurations with different theta are equal")
+            return
+        end if
+        b = a
+        b%time%linearized = .true.
+        if (same_config(a, b)) then
+            call test_failed(error, "linearized and Newton steps are equal")
+            return
+        end if
+        b = a
+        b%time%jacobian = "analytic"
         if (same_config(a, b)) call test_failed(error, &
-                                                "configurations with different folders are equal")
+                                                "configurations with different Jacobians are equal")
     end subroutine test_same_config
 
     !> gamma > 1 and finite; known units; reference values only with SI units.
@@ -177,6 +196,15 @@ contains
         if (allocated(error)) return
         config%mesh%stretching = -1.0_wp
         call expect_message(error, config, "mesh.stretching = -1.0: must lie in (-1, 1)")
+        if (allocated(error)) return
+        ! MUSCL fills its two ghost cells from two cells.
+        config = simulation_config_t()
+        config%mesh%n_cells = 1
+        call expect_valid(error, config)
+        if (allocated(error)) return
+        config%scheme%reconstruction = "muscl"
+        config%time%cfl = 0.5_wp
+        call expect_message(error, config, "mesh.n_cells = 1: must be at least 2 with MUSCL")
     end subroutine test_mesh_checks
 
     !> Known problem; x0 inside the domain; positive density and pressure.
@@ -351,6 +379,73 @@ contains
         config%time%max_steps = 0
         call expect_message(error, config, "time.max_steps = 0")
     end subroutine test_time_checks
+
+    !> The theta-method: any positive CFL number; theta in [1/2, 1]; a
+    !> tolerance in (0, 1); at least one Newton iteration; a known Jacobian,
+    !> analytic only for constant reconstruction and the fluxes that have
+    !> one; no linearized steps in the differentiable mode. The parameters
+    !> are checked whatever the integrator.
+    subroutine test_implicit_checks(error)
+        type(error_type), allocatable, intent(out) :: error
+
+        type(simulation_config_t) :: config
+
+        config%time%integrator = "theta"
+        config%time%cfl = 50.0_wp
+        call expect_valid(error, config)
+        if (allocated(error)) return
+        config%time%cfl = 0.0_wp
+        call expect_message(error, config, "time.cfl = 0.0: must be positive")
+        if (allocated(error)) return
+        config = simulation_config_t()
+        config%time%theta = 0.4_wp
+        call expect_message(error, config, "time.theta = 0.4: must lie in [0.5, 1]")
+        if (allocated(error)) return
+        config%time%theta = 0.5_wp
+        call expect_valid(error, config)
+        if (allocated(error)) return
+        config%time%newton_tolerance = 0.0_wp
+        call expect_message(error, config, "time.newton_tolerance = 0.0: must lie in (0, 1)")
+        if (allocated(error)) return
+        config = simulation_config_t()
+        config%time%newton_max_iterations = 0
+        call expect_message(error, config, "time.newton_max_iterations = 0: must be at least 1")
+        if (allocated(error)) return
+        config = simulation_config_t()
+        config%time%jacobian = "exact"
+        call expect_message(error, config, "time.jacobian")
+        if (allocated(error)) return
+
+        config = simulation_config_t()
+        config%time%integrator = "theta"
+        config%time%jacobian = "analytic"
+        call expect_valid(error, config)
+        if (allocated(error)) return
+        config%scheme%flux = "hllc"
+        call expect_message(error, config, "time.jacobian = ""analytic"": the analytic Jacobian")
+        if (allocated(error)) return
+        config%scheme%flux = "rusanov"
+        config%scheme%reconstruction = "muscl"
+        call expect_message(error, config, "time.jacobian = ""analytic"": the analytic Jacobian")
+        if (allocated(error)) return
+        config%time%jacobian = "finite_differences"
+        call expect_valid(error, config)
+        if (allocated(error)) return
+        config%time%jacobian = "auto"
+        call expect_valid(error, config)
+        if (allocated(error)) return
+
+        config%time%linearized = .true.
+        call expect_valid(error, config)
+        if (allocated(error)) return
+        config%scheme%mode = "differentiable"
+        config%scheme%smoothing = 1.0e-3_wp
+        config%time%dt = 1.0e-3_wp
+        call expect_message(error, config, "time.linearized = .true.: the linearized")
+        if (allocated(error)) return
+        config%time%linearized = .false.
+        call expect_valid(error, config)
+    end subroutine test_implicit_checks
 
     !> At least one snapshot; nonnegative interval of the progress lines.
     subroutine test_output_checks(error)

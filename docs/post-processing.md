@@ -74,6 +74,10 @@ cells:
 | The positivity limiter | Leblanc's shock tube (900 cells) and Toro's test 2 (100 cells) with every set of variables and every limiter, with and without the limiter | how each run ends: without halved steps, with halvings, or failing at a step |
 | Toro's tests at second order | the five tests on 100 cells with MUSCL (CFL 0.45) | errors of the density at both orders and their ratio |
 | Woodward–Colella and Shu–Osher at second order | 800 cells at both orders against MUSCL on 6400 cells | density profiles |
+| Order in time of the θ-method | the density wave on 100 cells to $t = 0.25$ with 10 to 160 prescribed steps, by backward Euler and the trapezoidal rule, at first order (analytic Jacobian) and with MUSCL (Jacobian by differences), against SSP-RK3 with 4000 steps on the same mesh | distance of the density to the reference against the time step, in two panels; distances and observed orders |
+| Backward Euler at large steps | Sod's problem on 400 cells at CFL 1 to 20, first order with the Rusanov flux, and forward Euler at CFL 0.8 | profiles at CFL 1, 5 and 20; steps, Newton iterations, halvings, errors and processor time |
+| The trapezoidal rule against backward Euler | Sod's problem on 400 cells with MUSCL and the HLLC flux at CFL 2, 5 and 10 | density in three panels; steps, Newton iterations, halvings, error and total variation of the density, processor time |
+| Cost of the implicit steps | Sod's problem on 100 to 1600 cells: forward and backward Euler at first order, SSP-RK3 and the trapezoidal rule with MUSCL | error against processor time, in two panels |
 
 `--quick` runs the same studies on coarse meshes, for the tests.
 
@@ -157,9 +161,9 @@ save(profiles([(solution, "400 cells")], exact, style), "sod_profiles", style)
 
 | Module | Contents |
 |---|---|
-| `results` | `read_solution`, `read_run`, `Run` (configuration, snapshots, solutions, exact solutions, faces, errors, wave positions), `mesh_faces` |
+| `results` | `read_solution`, `read_run`, `Run` (configuration, snapshots, solutions, exact solutions, faces, errors, wave positions, steps and Newton iterations), `mesh_faces` |
 | `metrics` | `norms`, `observed_orders`, `fitted_exponent`, `discontinuity`, `wave_windows`, `entropy`, `entropy_error`, `internal_energy`, `wall_heating` |
-| `figures` | `profiles` (with logarithmic axes for chosen variables), `zoom`, `convergence`, `xt_diagram`, `conservation_history`, `contact_width`, `work_precision`, `compared_convergence`, `compared_work_precision` |
+| `figures` | `profiles` (with logarithmic axes for chosen variables), `zoom`, `convergence`, `xt_diagram`, `conservation_history`, `contact_width`, `work_precision`, `compared_convergence`, `compared_work_precision`, `time_convergence` (errors against the time step), `compared_profiles` (one variable in panels) |
 | `style` | `Style`, `save`, the palette, the labels in English and Portuguese, and the names of the fluxes and of the limiters |
 | `tables` | `Table`, `Column`, `convergence_table`, `write_table` (LaTeX with booktabs, and Markdown) |
 | `studies` | `Solver`, `find_solver`, `regenerate` |

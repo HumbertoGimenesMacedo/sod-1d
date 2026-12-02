@@ -7,10 +7,11 @@
 !> | Contents                                                  | Type                  |
 !> |-----------------------------------------------------------|-----------------------|
 !> | "SOD1DCHK"                                                | 8 characters          |
-!> | version of the format, 2                                  | int32                 |
+!> | version of the format, 3                                  | int32                 |
 !> | length L of the configuration                             | int32                 |
 !> | configuration, as the text of an input file               | L characters          |
-!> | N, steps taken, halvings, number S of snapshots           | 4 int32               |
+!> | N, steps taken, halvings, Newton iterations, most Newton  | 6 int32               |
+!> | iterations of a step, number S of snapshots               |                       |
 !> | time reached, largest CFL number                          | 2 real64              |
 !> | cell averages q(3, N)                                     | 3N real64             |
 !> | initial totals (3), boundary flux integral (3), minima (2) | 8 real64             |
@@ -22,7 +23,8 @@
 !> times and the errors of the snapshots. The file is written under a
 !> temporary name and then renamed, so that a run stopped while writing leaves
 !> the previous checkpoint intact. Format 1, of version 0.1.0, had no totals
-!> and fluxes in the snapshots.
+!> and fluxes in the snapshots; format 2, of version 0.2.0, no Newton
+!> iterations.
 module sod1d_checkpoint
     use, intrinsic :: iso_fortran_env, only: int32, real64
     use sod1d_kinds, only: wp
@@ -36,7 +38,7 @@ module sod1d_checkpoint
 
     !> First bytes of a checkpoint and version of its format.
     character(len=*), parameter :: magic = "SOD1DCHK"
-    integer(int32), parameter :: format_version = 2_int32
+    integer(int32), parameter :: format_version = 3_int32
 
     !> Largest sizes accepted when reading, against corrupted files.
     integer, parameter :: max_text = 1048576, max_cells = 1000000000, &
@@ -79,7 +81,8 @@ contains
             write (unit, iostat=status, iomsg=msg) magic, format_version, &
                 int(len(checkpoint%config_text), int32), checkpoint%config_text, &
                 int(size(checkpoint%q, 2), int32), int(record%steps, int32), &
-                int(record%halvings, int32), int(n_snapshots, int32), &
+                int(record%halvings, int32), int(record%newton_iterations, int32), &
+                int(record%largest_newton, int32), int(n_snapshots, int32), &
                 real(record%t, real64), real(record%max_cfl, real64), &
                 real(checkpoint%q, real64), real(record%initial_totals, real64), &
                 real(record%boundary_flux, real64), real(record%minima, real64), &
@@ -120,7 +123,7 @@ contains
 
         character(len=512) :: msg
         character(len=len(magic)) :: head
-        integer(int32) :: version, text_length, sizes(4), counters(3)
+        integer(int32) :: version, text_length, sizes(6), counters(3)
         real(real64) :: scalars(2), values(16)
         real(real64), allocatable :: cells(:, :)
         real(real64) :: accumulated(8), fixed(3, 2)
@@ -155,8 +158,8 @@ contains
         allocate (character(len=text_length) :: checkpoint%config_text)
         read (unit, iostat=status) checkpoint%config_text, sizes
         if (status == 0 .and. (sizes(1) < 1 .or. sizes(1) > max_cells .or. &
-                               sizes(2) < 0 .or. sizes(3) < 0 .or. &
-                               sizes(4) < 0 .or. sizes(4) > max_snapshots)) status = -1
+                               any(sizes(2:5) < 0) .or. &
+                               sizes(6) < 0 .or. sizes(6) > max_snapshots)) status = -1
         if (status /= 0) then
             call fail("the counters are damaged")
             return
@@ -171,6 +174,8 @@ contains
         associate (record => checkpoint%record)
             record%steps = int(sizes(2))
             record%halvings = int(sizes(3))
+            record%newton_iterations = int(sizes(4))
+            record%largest_newton = int(sizes(5))
             record%t = real(scalars(1), wp)
             record%max_cfl = real(scalars(2), wp)
             checkpoint%q = real(cells, wp)
@@ -179,8 +184,8 @@ contains
             record%minima = real(accumulated(7:8), wp)
             checkpoint%fixed_states = real(fixed, wp)
 
-            allocate (record%snapshots(sizes(4)))
-            do k = 1, int(sizes(4))
+            allocate (record%snapshots(sizes(6)))
+            do k = 1, int(sizes(6))
                 read (unit, iostat=status) counters, values
                 if (status /= 0) then
                     call fail("the file is shorter than its counters say")

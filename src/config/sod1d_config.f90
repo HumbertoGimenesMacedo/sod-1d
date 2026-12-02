@@ -25,7 +25,7 @@ module sod1d_config
     public :: group_names
     public :: units_choices, spacing_choices, problem_choices, boundary_choices
     public :: mode_choices, flux_choices, reconstruction_choices, variables_choices
-    public :: limiter_choices, integrator_choices
+    public :: limiter_choices, integrator_choices, jacobian_choices
     public :: validate_config, reference_scales_of, cfl_limit, same_config
 
     !> Length of the option names and of the paths.
@@ -61,7 +61,15 @@ module sod1d_config
                                                          "van_albada", "minmod", "mc", &
                                                          "superbee", "van_leer"]
     character(len=*), parameter :: integrator_choices(*) = [character(len=13) :: &
-                                                            "forward_euler", "ssp_rk2", "ssp_rk3"]
+                                                            "forward_euler", "ssp_rk2", &
+                                                            "ssp_rk3", "theta"]
+    character(len=*), parameter :: jacobian_choices(*) = [character(len=18) :: &
+                                                          "auto", "analytic", &
+                                                          "finite_differences"]
+    !> Fluxes with analytic Jacobians (`sod1d_flux_jacobians`).
+    character(len=*), parameter :: analytic_fluxes(*) = [character(len=14) :: &
+                                                         "rusanov", "hll", "steger_warming", &
+                                                         "van_leer"]
 
     !> Group `&physics`: gas and units.
     type :: physics_config_t
@@ -114,6 +122,11 @@ module sod1d_config
         real(wp) :: cfl = 0.8_wp          !! CFL number of the adaptive time step
         real(wp) :: dt = 0.0_wp           !! prescribed time step; 0: adaptive
         integer :: max_steps = 1000000    !! largest number of time steps
+        real(wp) :: theta = 1.0_wp        !! theta of the theta-method, in [1/2, 1]
+        real(wp) :: newton_tolerance = 1.0e-10_wp  !! scaled residual of Newton's method
+        integer :: newton_max_iterations = 25      !! Newton iterations of a step
+        logical :: linearized = .false.            !! one Newton iteration per step
+        character(len=name_len) :: jacobian = "auto"  !! Jacobian of Newton's method
     end type time_config_t
 
     !> Group `&output`: results.
@@ -177,14 +190,17 @@ contains
     !> Euler step keeps the total variation of a scalar law bounded and, with
     !> the positivity limiter and a positive flux, the density and pressure
     !> positive. The strong-stability-preserving Runge-Kutta methods are convex
-    !> combinations of forward Euler steps, so their limit is the same; 0 for
-    !> an unknown reconstruction or integrator.
+    !> combinations of forward Euler steps, so their limit is the same. The
+    !> theta-method, A-stable for theta >= 1/2, has no limit: huge(1.0). 0
+    !> for an unknown reconstruction or integrator.
     pure function cfl_limit(config) result(limit)
         type(simulation_config_t), intent(in) :: config  !! configuration
         real(wp) :: limit                                !! largest CFL number
 
         if (.not. any(config%time%integrator == integrator_choices)) then
             limit = 0.0_wp
+        else if (config%time%integrator == "theta") then
+            limit = huge(1.0_wp)
         else if (config%scheme%reconstruction == "constant") then
             limit = 1.0_wp
         else if (config%scheme%reconstruction == "muscl") then
@@ -229,6 +245,11 @@ contains
                same_real(a%time%cfl, b%time%cfl) .and. &
                same_real(a%time%dt, b%time%dt) .and. &
                a%time%max_steps == b%time%max_steps .and. &
+               same_real(a%time%theta, b%time%theta) .and. &
+               same_real(a%time%newton_tolerance, b%time%newton_tolerance) .and. &
+               a%time%newton_max_iterations == b%time%newton_max_iterations .and. &
+               (a%time%linearized .eqv. b%time%linearized) .and. &
+               a%time%jacobian == b%time%jacobian .and. &
                a%output%folder == b%output%folder .and. &
                a%output%n_snapshots == b%output%n_snapshots .and. &
                a%output%log_every == b%output%log_every .and. &
@@ -286,9 +307,14 @@ contains
                                       ": must be greater than mesh.x_min = "// &
                                       format_real(mesh%x_min))
             end if
-            if (mesh%n_cells < 1) &
+            if (mesh%n_cells < 1) then
                 call messages%add("mesh.n_cells = "//format_integer(mesh%n_cells)// &
                                   ": must be at least 1")
+            else if (config%scheme%reconstruction == "muscl" .and. mesh%n_cells < 2) then
+                ! The two ghost cells on each side copy or mirror two cells.
+                call messages%add("mesh.n_cells = "//format_integer(mesh%n_cells)// &
+                                  ": must be at least 2 with MUSCL")
+            end if
         end associate
     end subroutine validate_mesh
 
@@ -403,10 +429,14 @@ contains
             limit = cfl_limit(config)
             call check_finite(messages, "time.cfl", time%cfl, ok)
             if (ok .and. limit > 0.0_wp .and. .not. time%dt > 0.0_wp) then
-                if (time%cfl <= 0.0_wp .or. time%cfl > limit) &
+                if (limit >= huge(1.0_wp)) then
+                    if (time%cfl <= 0.0_wp) &
+                        call messages%add(real_item("time.cfl", time%cfl)//": must be positive")
+                else if (time%cfl <= 0.0_wp .or. time%cfl > limit) then
                     call messages%add(real_item("time.cfl", time%cfl)//": must lie in (0, "// &
                                       format_real(limit)// &
                                       "] for this integrator and reconstruction")
+                end if
             end if
             call check_finite(messages, "time.dt", time%dt, ok)
             if (ok) then
@@ -422,8 +452,51 @@ contains
             if (time%max_steps < 1) &
                 call messages%add("time.max_steps = "//format_integer(time%max_steps)// &
                                   ": must be at least 1")
+            call validate_implicit(config, messages)
         end associate
     end subroutine validate_time
+
+    !> Checks of the parameters of the theta-method, which apply whatever the
+    !> integrator, so that a case can switch to it with valid values.
+    pure subroutine validate_implicit(config, messages)
+        type(simulation_config_t), intent(in) :: config
+        type(message_list_t), intent(inout) :: messages
+
+        logical :: ok
+
+        associate (time => config%time)
+            call check_finite(messages, "time.theta", time%theta, ok)
+            if (ok) then
+                if (time%theta < 0.5_wp .or. time%theta > 1.0_wp) &
+                    call messages%add(real_item("time.theta", time%theta)// &
+                                      ": must lie in [0.5, 1], where the theta-method is"// &
+                                      " A-stable")
+            end if
+            call check_finite(messages, "time.newton_tolerance", time%newton_tolerance, ok)
+            if (ok) then
+                if (time%newton_tolerance <= 0.0_wp .or. time%newton_tolerance >= 1.0_wp) &
+                    call messages%add(real_item("time.newton_tolerance", &
+                                                time%newton_tolerance)//": must lie in (0, 1)")
+            end if
+            if (time%newton_max_iterations < 1) &
+                call messages%add("time.newton_max_iterations = "// &
+                                  format_integer(time%newton_max_iterations)// &
+                                  ": must be at least 1")
+            call check_choice(messages, "time.jacobian", time%jacobian, jacobian_choices)
+            if (time%integrator /= "theta") return
+            if (time%jacobian == "analytic" .and. &
+                (config%scheme%reconstruction /= "constant" .or. &
+                 .not. any(config%scheme%flux == analytic_fluxes))) &
+                call messages%add("time.jacobian = ""analytic"": the analytic Jacobian exists"// &
+                                  " for constant reconstruction with the fluxes rusanov, hll,"// &
+                                  " steger_warming and van_leer; use ""finite_differences"""// &
+                                  " or ""auto""")
+            if (time%linearized .and. config%scheme%mode == "differentiable") &
+                call messages%add("time.linearized = .true.: the linearized theta-method is"// &
+                                  " not differentiable without second derivatives, so it"// &
+                                  " cannot be used in the differentiable mode")
+        end associate
+    end subroutine validate_implicit
 
     !> Checks of the group &output.
     pure subroutine validate_output(config, messages)

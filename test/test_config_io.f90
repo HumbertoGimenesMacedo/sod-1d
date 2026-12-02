@@ -275,6 +275,11 @@ contains
         config%time%t_final = 6.0_wp
         config%time%dt = 1.0_wp/7.0_wp
         config%time%max_steps = 12345
+        config%time%integrator = "theta"
+        config%time%theta = 2.0_wp/3.0_wp
+        config%time%newton_tolerance = 3.0e-13_wp
+        config%time%newton_max_iterations = 7
+        config%time%jacobian = "finite_differences"
         config%output%folder = "results/it's here"
         config%output%n_snapshots = 7
         config%output%log_every = 0
@@ -308,6 +313,9 @@ contains
         config%mesh%x_min = -5.0_wp
         config%mesh%x_max = 5.0_wp
         config%time%t_final = 1.8_wp
+        config%time%integrator = "theta"
+        config%time%linearized = .true.
+        config%time%jacobian = "analytic"
         config%output%folder = "results/it's ""quoted"""
         config%output%checkpoint_every = 100
 
