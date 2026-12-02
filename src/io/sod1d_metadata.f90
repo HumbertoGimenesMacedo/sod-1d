@@ -121,6 +121,10 @@ contains
         call json%add_real("time", record%t*t_ref)
         call json%add_integer("halvings", record%halvings)
         call json%add_real("largest_cfl", record%max_cfl)
+        call json%begin_object("newton")
+        call json%add_integer("iterations", record%newton_iterations)
+        call json%add_integer("largest", record%largest_newton)
+        call json%end_object()
 
         call json%begin_array("snapshots")
         if (allocated(record%snapshots)) then
@@ -343,6 +347,11 @@ contains
             call json%add_real("cfl", time%cfl)
             call json%add_real("dt", time%dt)
             call json%add_integer("max_steps", time%max_steps)
+            call json%add_real("theta", time%theta)
+            call json%add_real("newton_tolerance", time%newton_tolerance)
+            call json%add_integer("newton_max_iterations", time%newton_max_iterations)
+            call json%add_logical("linearized", time%linearized)
+            call json%add_string("jacobian", trim(time%jacobian))
             call json%end_object()
         end associate
         associate (output => config%output)

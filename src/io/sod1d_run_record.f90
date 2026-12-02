@@ -26,12 +26,14 @@ module sod1d_run_record
     !> Counters and accumulated quantities of the time loop.
     type :: run_record_t
         integer :: steps = 0                      !! time steps taken
-        integer :: halvings = 0                   !! halvings of steps that lost positivity
+        integer :: halvings = 0                   !! halvings of steps that failed
         real(wp) :: t = 0.0_wp                    !! time reached
         real(wp) :: max_cfl = 0.0_wp              !! largest CFL number of the steps
         real(wp) :: initial_totals(3) = 0.0_wp    !! totals of rho, m and E at t = 0
         real(wp) :: boundary_flux(3) = 0.0_wp     !! time integral of F(x_max) - F(x_min)
         real(wp) :: minima(2) = huge(1.0_wp)      !! smallest density and pressure of the run
+        integer :: newton_iterations = 0          !! Newton iterations of the implicit steps
+        integer :: largest_newton = 0             !! most Newton iterations of one step
         type(snapshot_record_t), allocatable :: snapshots(:)  !! solutions written
     end type run_record_t
 

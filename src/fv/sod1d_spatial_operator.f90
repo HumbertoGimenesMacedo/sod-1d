@@ -15,7 +15,9 @@
 !>
 !> The operator also returns the fluxes through the two ends of the domain:
 !> the totals sum_j dx_j q_j change at the rate F_(1/2) - F_(N+1/2), which
-!> the diagnostics use to check conservation to rounding.
+!> the diagnostics use to check conservation to rounding. The face fluxes
+!> themselves (`face_fluxes`) serve the Jacobians of the implicit steps,
+!> which are built face by face so that they telescope as L does.
 !>
 !> The fluxes are computed only from face states of positive density and
 !> pressure. Constant reconstruction gives the averages, and MUSCL with the
@@ -36,7 +38,7 @@ module sod1d_spatial_operator
         type(reconstruction_options_t) :: reconstruction   !! reconstruction
     end type scheme_options_t
 
-    public :: spatial_residual
+    public :: spatial_residual, face_fluxes
 
 contains
 
@@ -55,28 +57,49 @@ contains
         real(wp), intent(out) :: end_fluxes(:, :)       !! (m, 2) fluxes at x_min and x_max
         logical, intent(out) :: positive                !! whether the face states are positive
 
+        real(wp), allocatable :: fluxes(:, :)
+        integer :: j
+
+        allocate (fluxes(size(q, 1), 0:n))
+        call face_fluxes(q, n, n_ghost, widths, gamma, scheme, fluxes, positive)
+        if (.not. positive) then
+            residual = 0.0_wp
+            end_fluxes = 0.0_wp
+            return
+        end if
+        do j = 1, n
+            residual(:, j) = -(fluxes(:, j) - fluxes(:, j - 1))/widths(j)
+        end do
+        end_fluxes(:, 1) = fluxes(:, 0)
+        end_fluxes(:, 2) = fluxes(:, n)
+    end subroutine spatial_residual
+
+    !> The numerical fluxes F_(j+1/2), j = 0, ..., N, for the state `q` with
+    !> its ghost cells set; zero when a face state is not positive.
+    pure subroutine face_fluxes(q, n, n_ghost, widths, gamma, scheme, fluxes, positive)
+        integer, intent(in) :: n                        !! number of cells N
+        integer, intent(in) :: n_ghost                  !! ghost cells on each side, g >= 1
+        real(wp), intent(in) :: q(:, 1 - n_ghost:)      !! (m, 1-g : N+g) state
+        real(wp), intent(in) :: widths(1 - n_ghost:)    !! (1-g : N+g) widths of the cells
+        real(wp), intent(in) :: gamma                   !! ratio of specific heats
+        type(scheme_options_t), intent(in) :: scheme    !! flux and reconstruction
+        real(wp), intent(out) :: fluxes(:, 0:)          !! (m, 0:N) F_(1/2), ..., F_(N+1/2)
+        logical, intent(out) :: positive                !! whether the face states are positive
+
         real(wp), allocatable :: at_left(:, :), at_right(:, :)
-        real(wp) :: flux_left(size(q, 1)), flux_right(size(q, 1))
         integer :: j
 
         allocate (at_left(size(q, 1), 0:n + 1), at_right(size(q, 1), 0:n + 1))
         call reconstruct(q, n, n_ghost, widths, gamma, scheme%reconstruction, at_left, at_right)
         positive = admissible(at_right(:, 0:n), gamma) .and. admissible(at_left(:, 1:n + 1), gamma)
         if (.not. positive) then
-            residual = 0.0_wp
-            end_fluxes = 0.0_wp
+            fluxes = 0.0_wp
             return
         end if
-
         ! The flux through each face is computed once and used by both cells.
-        flux_left = numerical_flux(at_right(:, 0), at_left(:, 1), gamma, scheme%flux)
-        end_fluxes(:, 1) = flux_left
-        do j = 1, n
-            flux_right = numerical_flux(at_right(:, j), at_left(:, j + 1), gamma, scheme%flux)
-            residual(:, j) = -(flux_right - flux_left)/widths(j)
-            flux_left = flux_right
+        do j = 0, n
+            fluxes(:, j) = numerical_flux(at_right(:, j), at_left(:, j + 1), gamma, scheme%flux)
         end do
-        end_fluxes(:, 2) = flux_left
-    end subroutine spatial_residual
+    end subroutine face_fluxes
 
 end module sod1d_spatial_operator

@@ -150,6 +150,11 @@ contains
             call write_real(unit, "cfl", time%cfl)
             call write_real(unit, "dt", time%dt)
             call write_integer(unit, "max_steps", time%max_steps)
+            call write_real(unit, "theta", time%theta)
+            call write_real(unit, "newton_tolerance", time%newton_tolerance)
+            call write_integer(unit, "newton_max_iterations", time%newton_max_iterations)
+            call write_logical(unit, "linearized", time%linearized)
+            call write_text(unit, "jacobian", time%jacobian)
             write (unit, '(a)') "/"
         end associate
         associate (output => config%output)
@@ -637,11 +642,14 @@ contains
         type(message_list_t), intent(inout) :: messages     !! problems found
 
         character(len=*), parameter :: group = "time"
-        character(len=*), parameter :: text_variables(*) = [character(len=10) :: "integrator"]
-        character(len=name_len) :: integrator
-        real(wp) :: t_final, cfl, dt
-        integer :: max_steps
-        namelist /time/ integrator, t_final, cfl, dt, max_steps
+        character(len=*), parameter :: text_variables(*) = &
+                                       [character(len=10) :: "integrator", "jacobian"]
+        character(len=name_len) :: integrator, jacobian
+        real(wp) :: t_final, cfl, dt, theta, newton_tolerance
+        integer :: max_steps, newton_max_iterations
+        logical :: linearized
+        namelist /time/ integrator, t_final, cfl, dt, max_steps, theta, newton_tolerance, &
+            newton_max_iterations, linearized, jacobian
         character(len=msg_len) :: msg
         character(len=:), allocatable :: record
         integer :: stat, k
@@ -651,6 +659,11 @@ contains
         cfl = values%cfl
         dt = values%dt
         max_steps = values%max_steps
+        theta = values%theta
+        newton_tolerance = values%newton_tolerance
+        newton_max_iterations = values%newton_max_iterations
+        linearized = values%linearized
+        jacobian = values%jacobian
 
         if (in_file) then
             rewind (unit)
@@ -668,6 +681,11 @@ contains
         values%cfl = cfl
         values%dt = dt
         values%max_steps = max_steps
+        values%theta = theta
+        values%newton_tolerance = newton_tolerance
+        values%newton_max_iterations = newton_max_iterations
+        values%linearized = linearized
+        values%jacobian = normalized(jacobian)
     end subroutine read_time
 
     !> Reads the group &output and applies its assignments.

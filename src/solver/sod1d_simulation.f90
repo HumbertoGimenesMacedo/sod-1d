@@ -57,6 +57,11 @@ module sod1d_simulation
                                     variables_kind
     use sod1d_limiters, only: limiter_kind
     use sod1d_time_integrators, only: integrator_kind, stage_weights
+    use sod1d_theta_method, only: theta_options_t, newton_report_t, theta_step, &
+                                  newton_converged, newton_not_converged, newton_singular, &
+                                  newton_no_jacobian
+    use sod1d_residual_jacobian, only: jacobian_analytic, jacobian_differences, &
+                                       analytic_jacobian_available
     use sod1d_time_step_control, only: largest_rate, next_step, admissible, landing_tolerance
     use sod1d_diagnostics, only: totals, error_norms, minimum_density_pressure
     use sod1d_exact_solution, only: exact_solution_t, prepare_exact_solution, exact_averages
@@ -129,7 +134,10 @@ contains
         character(len=:), allocatable :: config_text, folder, text
         integer :: n, n_ghost, n_snapshots, left_kind, right_kind, next, attempt, k, j, i
         integer :: last_checkpoint, status
-        logical :: lands, prescribed, differentiable, restarted, positive, stopped
+        logical :: lands, prescribed, differentiable, restarted, positive, stopped, implicit
+        logical :: stable
+        type(theta_options_t) :: implicit_options
+        type(newton_report_t) :: report
 
         call info%timers(timer_total)%start()
         call info%timers(timer_setup)%start()
@@ -153,6 +161,20 @@ contains
                                 smoothing=merge(config%scheme%smoothing, 0.0_wp, &
                                                 config%scheme%mode == "differentiable"))
         alpha = stage_weights(integrator_kind(config%time%integrator))
+        implicit = config%time%integrator == "theta"
+        implicit_options%theta = config%time%theta
+        implicit_options%tolerance = config%time%newton_tolerance
+        implicit_options%max_iterations = config%time%newton_max_iterations
+        implicit_options%linearized = config%time%linearized
+        select case (config%time%jacobian)
+        case ("analytic")
+            implicit_options%jacobian = jacobian_analytic
+        case ("finite_differences")
+            implicit_options%jacobian = jacobian_differences
+        case default
+            implicit_options%jacobian = merge(jacobian_analytic, jacobian_differences, &
+                                              analytic_jacobian_available(scheme))
+        end select
         differentiable = config%scheme%mode == "differentiable"
         prescribed = config%time%dt > 0.0_wp
         dt = config%time%dt/t_ref
@@ -264,7 +286,13 @@ contains
             rate = largest_rate(q(:, 1:n), widths, gamma)
             if (prescribed) then
                 call next_step(record%t, dt, t_out(next), step, lands)
-                if (step*rate > limit*(1.0_wp + landing_tolerance)) then
+                ! The theta-method has no limit (huge), which is not multiplied.
+                if (limit < huge(1.0_wp)) then
+                    stable = .not. step*rate > limit*(1.0_wp + landing_tolerance)
+                else
+                    stable = .true.
+                end if
+                if (.not. stable) then
                     call messages%add("the prescribed step time.dt = "// &
                                       format_real(config%time%dt)//" gives the CFL number "// &
                                       format_rounded(step*rate, 6)//" at step "// &
@@ -279,14 +307,25 @@ contains
             end if
 
             ! The stages of the integrator (sod1d_time_integrators), each a
-            ! forward Euler step combined with q^n; the residual of q^n serves
-            ! every attempt. A step that loses positivity at a stage is halved
-            ! in the exploratory mode.
+            ! forward Euler step combined with q^n, or the implicit step of the
+            ! theta-method; the residual of q^n serves every attempt. A step
+            ! that loses positivity at a stage, or whose Newton iterations
+            ! fail, is halved in the exploratory mode.
             do attempt = 0, max_halvings
                 q_new = q(:, 1:n)
                 step_flux = 0.0_wp
                 stage_minima = huge(1.0_wp)
+                if (implicit) then
+                    call info%timers(timer_operator)%start()
+                    call theta_step(q, n, n_ghost, all_widths, gamma, scheme, left_kind, &
+                                    right_kind, fixed(:, 1), fixed(:, 2), residual, end_fluxes, &
+                                    step, implicit_options, q_new, step_flux, report)
+                    call info%timers(timer_operator)%stop()
+                    positive = report%status == newton_converged
+                    if (positive) stage_minima = minimum_density_pressure(q_new, gamma)
+                end if
                 do i = 1, size(alpha)
+                    if (implicit) exit
                     if (i == 1) then
                         stage_residual = residual
                         stage_fluxes = end_fluxes
@@ -313,8 +352,21 @@ contains
                 record%halvings = record%halvings + 1
             end do
             if (.not. positive) then
-                text = "density or pressure not positive after step "// &
-                       format_integer(record%steps + 1)//" (t = "// &
+                text = "density or pressure not positive after step "
+                if (implicit) then
+                    select case (report%status)
+                    case (newton_not_converged)
+                        text = "Newton's method did not reach time.newton_tolerance = "// &
+                               format_real(config%time%newton_tolerance)// &
+                               " in time.newton_max_iterations = "// &
+                               format_integer(config%time%newton_max_iterations)//" at step "
+                    case (newton_singular)
+                        text = "the Newton matrix is singular at step "
+                    case (newton_no_jacobian)
+                        text = "the Jacobian met states that are not positive at step "
+                    end select
+                end if
+                text = text//format_integer(record%steps + 1)//" (t = "// &
                        format_rounded(record%t*t_ref, 6)//")"
                 if (differentiable) then
                     text = text//"; the differentiable mode does not shorten the steps,"// &
@@ -331,6 +383,10 @@ contains
             record%boundary_flux = record%boundary_flux + step_flux
             record%max_cfl = max(record%max_cfl, step*rate)
             record%steps = record%steps + 1
+            if (implicit) then
+                record%newton_iterations = record%newton_iterations + report%iterations
+                record%largest_newton = max(record%largest_newton, report%iterations)
+            end if
             if (lands) then
                 record%t = t_out(next)
             else
@@ -536,7 +592,19 @@ contains
                 if (config%scheme%positivity) line = line//", positivity limiter"
                 line = line//")"
             end if
-            line = line//", "//trim(config%time%integrator)//", "
+            line = line//", "//trim(config%time%integrator)
+            if (implicit) then
+                line = line//" (theta = "//format_real(config%time%theta)//", "
+                if (config%time%linearized) then
+                    line = line//"linearized"
+                else
+                    line = line//"Newton to "//format_real(config%time%newton_tolerance)
+                end if
+                line = line//", "//trim(merge("analytic          ", "finite-difference ", &
+                                              implicit_options%jacobian == jacobian_analytic))// &
+                       " Jacobian)"
+            end if
+            line = line//", "
             if (prescribed) then
                 line = line//"dt = "//format_real(config%time%dt)
             else
