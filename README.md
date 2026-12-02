@@ -94,7 +94,7 @@ The solver is built in phases, one pull request each, following the
 | Physical core | ideal-gas equation of state, Euler flux, Jacobian, eigenvectors, smooth operations | available (phase 1) |
 | Input | namelist input files, validation, command-line overrides, `sod1d check` | available (phase 2) |
 | Exact solutions | exact Riemann solver [3, ch. 4] with one ratio of specific heats per side, cell averages, shock reflection at a wall, shock-tube relation [5], `sod1d exact` | available (phase 3) |
-| First-order solver | mesh, open and closed tubes, Rusanov flux, forward Euler, output, timers | planned (phase 4, v0.1.0) |
+| First-order solver | uniform and sine meshes; transmissive, reflective, periodic and Dirichlet boundaries; Rusanov flux; forward Euler with adaptive or prescribed steps; errors against the exact solutions, conservation and positivity diagnostics; CSV and JSON output, checkpoints and restart; `sod1d run` | available (phase 4, v0.1.0) |
 | Post-processing | figures for papers and reports, LaTeX tables; widths of shocks and contacts, overshoots, entropy errors, work–precision diagrams | planned (phase 5) |
 | Numerical fluxes | Godunov [10], HLL [13] with the wave speeds of [14], HLLC [15], Roe [11] with Harten's entropy fix, Steger–Warming [16], van Leer [17], AUSM+ [18] | planned (phase 6) |
 | Second order | MUSCL [19], van Albada [20] and classic limiters, positivity-preserving limiter [22, 23], SSP Runge–Kutta [21] | planned (phase 7, v0.2.0) |
@@ -119,7 +119,7 @@ cd sod-1d
 pip install fpm        # or another installation method of fpm
 fpm build
 fpm test
-fpm run -- check cases/sod.nml
+fpm run -- run cases/sod.nml
 ```
 
 ## Running a case
@@ -175,9 +175,30 @@ wrote results/sod/exact_0000.csv (t = 0.0, 400 cells)
 wrote results/sod/exact_0001.csv (t = 0.4, 400 cells)
 ```
 
-The first release (v0.1.0) runs the simulation with
-`fpm run -- run cases/sod.nml`; the later phases add fluxes, reconstructions,
-limiters and integrators to the same input.
+The command `run` solves the case and writes, in the results folder, the
+solution at the output times (`solution_0000.csv`, ...), the metadata of the
+run (`run.json`: configuration, errors against the exact solution,
+conservation, positivity and timings) and, if requested, checkpoints from
+which the run continues with `--restart`; [`docs/output.md`](docs/output.md)
+describes them:
+
+```sh
+fpm run -- run cases/sod.nml
+```
+
+```text
+sod1d 0.1.0: cases/sod.nml
+riemann, 400 cells (uniform), rusanov flux, constant reconstruction, forward_euler, CFL 0.8, to t = 0.2 (exploratory mode)
+step 100  t = 0.093633 (46.82%)  dt = 0.000912193  CFL = 0.8  min rho = 0.125  min p = 0.1
+step 200  t = 0.184863 (92.43%)  dt = 0.000912427  CFL = 0.8  min rho = 0.125  min p = 0.1
+completed: 217 steps, t = 0.2, 0.0239 s; results in results/sod
+```
+
+The folder [`cases/`](cases) also has Sod's problem between two walls, the
+blast waves of Woodward and Colella [7], the problem of Shu and Osher [8], a
+smooth density wave and the shock tube of the original course project in SI
+units. The later phases add fluxes, reconstructions, limiters and integrators
+to the same input.
 
 The same exact solution, as point values, is computed by the Python script
 `scripts/exact_riemann.py`, on which the figures of this page are based:
@@ -216,9 +237,12 @@ convergence rates, conservation, positivity) are listed in the
 ```
 app/       command-line program
 src/       modules of the solver: base/ (kinds, strings, messages, units,
-           smooth operations, quadrature), physics/ (equation of state, flux
-           and eigensystem), config/ (configuration and validation), io/
-           (input and output files), exact/ (exact solutions)
+           smooth operations, quadrature, timers), physics/ (equation of
+           state, flux and eigensystem), config/ (configuration and
+           validation), io/ (input and output files, metadata, checkpoints),
+           exact/ (exact solutions), fv/ (mesh, state, boundary conditions,
+           initial data, numerical flux, spatial operator, time step), diag/
+           (diagnostics), solver/ (the simulation)
 cases/     example input files
 test/      test suites (test-drive) and, in data/, reference solutions
 scripts/   exact Riemann solver in Python and the scripts of the figures
