@@ -313,7 +313,7 @@ fpm run -- run cases/sod.nml
 ```
 
 ```text
-sod1d 0.1.0: cases/sod.nml
+sod1d 0.2.0: cases/sod.nml
 riemann, 400 cells (uniform), rusanov flux, constant reconstruction, forward_euler, CFL 0.8, to t = 0.2 (exploratory mode)
 step 100  t = 0.093633 (46.82%)  dt = 0.000912193  CFL = 0.8  min rho = 0.125  min p = 0.1
 step 200  t = 0.184863 (92.43%)  dt = 0.000912427  CFL = 0.8  min rho = 0.125  min p = 0.1
