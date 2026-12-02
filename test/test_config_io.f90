@@ -4,7 +4,8 @@ module test_config_io
     use sod1d_strings, only: string_t
     use sod1d_messages, only: message_list_t
     use sod1d_config, only: simulation_config_t, validate_config, same_config
-    use sod1d_config_io, only: read_config, read_config_from_unit, write_config
+    use sod1d_config_io, only: read_config, read_config_from_unit, write_config, &
+                               config_to_text, config_from_text
     use testdrive, only: new_unittest, unittest_type, error_type, test_failed, skip_test, check
     use test_utils, only: check_close
     implicit none(type, external)
@@ -33,6 +34,7 @@ contains
                     new_unittest("overrides of strings", test_overrides_strings), &
                     new_unittest("malformed overrides", test_bad_overrides), &
                     new_unittest("written configurations read back", test_round_trip), &
+                    new_unittest("configurations as text", test_text_round_trip), &
                     new_unittest("example cases are valid", test_case_files), &
                     new_unittest("missing file", test_missing_file) &
                     ]
@@ -257,6 +259,8 @@ contains
         config%physics%gamma = 5.0_wp/3.0_wp
         config%physics%units = "si"
         config%physics%pressure_ref = 141855.0_wp
+        config%mesh%spacing = "sine"
+        config%mesh%stretching = -0.3_wp
         config%mesh%x_min = -1.0e-3_wp
         config%mesh%x_max = 2000.0_wp
         config%mesh%n_cells = 3000
@@ -272,6 +276,7 @@ contains
         config%output%folder = "results/it's here"
         config%output%n_snapshots = 7
         config%output%log_every = 0
+        config%output%checkpoint_every = 25
 
         open (newunit=unit, status="scratch", action="readwrite", form="formatted")
         call write_config(unit, config)
@@ -285,6 +290,35 @@ contains
             call test_failed(error, "the configuration read back differs from the written one")
     end subroutine test_round_trip
 
+    !> A configuration converted to the text of an input file, as checkpoints
+    !> store it, reads back to the same configuration.
+    subroutine test_text_round_trip(error)
+        type(error_type), allocatable, intent(out) :: error
+
+        type(simulation_config_t) :: config, copy
+        type(message_list_t) :: messages
+        character(len=:), allocatable :: text
+
+        config%mesh%spacing = "sine"
+        config%mesh%stretching = 0.25_wp
+        config%initial_condition%problem = "shu_osher"
+        config%initial_condition%x0 = -4.0_wp
+        config%mesh%x_min = -5.0_wp
+        config%mesh%x_max = 5.0_wp
+        config%time%t_final = 1.8_wp
+        config%output%folder = "results/it's ""quoted"""
+        config%output%checkpoint_every = 100
+
+        text = config_to_text(config)
+        call check(error, index(text, new_line("a")//"&mesh") > 0, "lines of the text")
+        if (allocated(error)) return
+        call config_from_text(text, copy, messages)
+        call expect_no_message(error, messages)
+        if (allocated(error)) return
+        if (.not. same_config(config, copy)) &
+            call test_failed(error, "the configuration read back differs from the written one")
+    end subroutine test_text_round_trip
+
     !> The example cases of `cases/` are read and validated without messages.
     !>
     !> `fpm test` runs from the project root; the test is skipped elsewhere.
@@ -292,7 +326,11 @@ contains
         type(error_type), allocatable, intent(out) :: error
 
         character(len=*), parameter :: cases(*) = [character(len=28) :: &
-                                                   "cases/sod.nml", "cases/cc299_ratio_10.nml"]
+                                                   "cases/sod.nml", "cases/cc299_ratio_10.nml", &
+                                                   "cases/sod_closed.nml", &
+                                                   "cases/woodward_colella.nml", &
+                                                   "cases/shu_osher.nml", &
+                                                   "cases/density_wave.nml"]
         type(simulation_config_t) :: config
         type(message_list_t) :: messages
         logical :: exists

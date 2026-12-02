@@ -8,7 +8,8 @@ module sod1d_strings
     private
 
     public :: string_t, append_string
-    public :: to_lower, quote, format_integer, format_real
+    public :: to_lower, quote, format_integer, format_real, format_rounded
+    public :: snapshot_label
 
     !> A string of any length, for arrays of strings of different lengths.
     type :: string_t
@@ -53,17 +54,23 @@ contains
         end do
     end function to_lower
 
-    !> `s` between double quotes, or between apostrophes if `s` contains a
-    !> double quote.
+    !> `s` between double quotes, with each double quote inside doubled, as a
+    !> Fortran character constant: say "hi" gives "say ""hi""".
     pure function quote(s) result(quoted)
         character(len=*), intent(in) :: s     !! string to quote
         character(len=:), allocatable :: quoted  !! quoted string
 
-        if (index(s, '"') > 0) then
-            quoted = "'"//s//"'"
-        else
-            quoted = '"'//s//'"'
-        end if
+        integer :: i
+
+        quoted = '"'
+        do i = 1, len(s)
+            if (s(i:i) == '"') then
+                quoted = quoted//'""'
+            else
+                quoted = quoted//s(i:i)
+            end if
+        end do
+        quoted = quoted//'"'
     end function quote
 
     !> Decimal representation of an integer.
@@ -147,6 +154,56 @@ contains
 
         if (x < 0.0_wp) s = "-"//s
     end function format_real
+
+    !> `x` rounded to `digits` significant digits, written in the form of
+    !> `format_real`: 0.1234568 for 0.12345678 and 7 digits. For messages and
+    !> progress lines, where the full precision is noise.
+    pure function format_rounded(x, digits) result(s)
+        real(wp), intent(in) :: x             !! number to format
+        integer, intent(in) :: digits         !! significant digits, 1 to 17
+        character(len=:), allocatable :: s    !! its representation
+
+        character(len=40) :: buffer, largest
+        character(len=16) :: edit
+        character(len=:), allocatable :: rounded_digits, largest_digits
+        real(wp) :: rounded
+        integer :: d, e, largest_exponent
+
+        if (.not. ieee_is_finite(x)) then
+            s = format_real(x)
+            return
+        end if
+        d = min(max(digits, 1), 17)
+        write (edit, '("(es40.", i0, "e4)")') d - 1
+        write (buffer, edit) abs(x)
+
+        ! Rounding up the largest numbers would overflow when read back; they
+        ! are written with every digit instead.
+        call split_scientific(buffer, rounded_digits, e)
+        write (largest, '(es40.16e4)') huge(1.0_wp)
+        call split_scientific(largest, largest_digits, largest_exponent)
+        if (e == largest_exponent .and. d < 17) then
+            if (rounded_digits//repeat("0", 17 - d) > largest_digits) then
+                s = format_real(x)
+                return
+            end if
+        end if
+
+        read (buffer, *) rounded
+        s = format_real(sign(rounded, x))
+    end function format_rounded
+
+    !> Label of snapshot k of the snapshots 0 to n: k with leading zeros, with
+    !> at least four digits and as many as n has (0007 for n = 100, 00007 for
+    !> n = 10000), so that the files sort in the order of time.
+    pure function snapshot_label(k, n) result(label)
+        integer, intent(in) :: k                  !! index of the snapshot, 0 <= k <= n
+        integer, intent(in) :: n                  !! index of the last snapshot
+        character(len=:), allocatable :: label    !! label
+
+        label = format_integer(k)
+        label = repeat("0", max(0, max(4, len(format_integer(n))) - len(label)))//label
+    end function snapshot_label
 
     !> Significant digits and decimal exponent of a number written with the
     !> edit descriptor ES: "1.2345E+0003" gives "12345" and 3.

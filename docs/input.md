@@ -8,13 +8,15 @@ case, and [`cases/sod.nml`](../cases/sod.nml) writes those defaults out.
 
 The options listed here are those of the first solver (v0.1.0); the later
 phases of the [roadmap](../ROADMAP.md) add fluxes, reconstructions, limiters,
-integrators, initial conditions and the two-gas model.
+integrators, initial conditions and the two-gas model. The results of a run
+are described in [docs/output.md](output.md).
 
 ## Contents
 
 - [Format](#format)
 - [Checking an input file](#checking-an-input-file)
 - [Command-line overrides](#command-line-overrides)
+- [Running a case](#running-a-case)
 - [Units](#units)
 - [Groups and parameters](#groups-and-parameters)
 - [Differentiable mode](#differentiable-mode)
@@ -88,6 +90,24 @@ fpm run -- check cases/sod.nml mesh.n_cells=800 time.cfl=0.5 boundary.left=refle
 With `sod1d check FILE overrides... > resolved.nml`, the configuration of a
 case of a convergence study is kept as an input file.
 
+## Running a case
+
+```sh
+fpm run -- run cases/sod.nml
+fpm run -- run cases/sod.nml mesh.n_cells=800 output.folder=results/sod_800
+```
+
+`sod1d run FILE [--restart CHECKPOINT] [GROUP.NAME=VALUE ...]` reads and
+validates the input as `check` does, with the same overrides, and runs the
+case: it writes the solution at the output times, the metadata of the run
+(`run.json`) and, if requested, checkpoints, all described in
+[docs/output.md](output.md). With `--restart CHECKPOINT` it continues a run
+saved in a checkpoint, with the same results as a run that was never
+interrupted. A problem that stops the run (the largest number of steps
+reached, a prescribed step above the CFL limit, a loss of positivity that the
+mode does not correct) is written to the standard error, and the program exits
+with status 1.
+
 ## Units
 
 By default the input is dimensionless. With `units = "si"` in `&physics`,
@@ -128,25 +148,53 @@ The smoothing parameter of `&scheme` is always dimensionless.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `spacing` | string | `"uniform"` | distribution of the cells: `"uniform"` |
+| `spacing` | string | `"uniform"` | distribution of the cells: `"uniform"` or `"sine"` |
+| `stretching` | real | `0.0` | amplitude $\alpha$ of the sine spacing, in $(-1, 1)$; only with `"sine"` |
 | `x_min` | real | `0.0` | left end of the domain |
 | `x_max` | real | `1.0` | right end of the domain, `x_max > x_min` |
 | `n_cells` | integer | `400` | number of cells, at least 1 |
+
+The faces of the cells are $x_j = X(j/N)$, $j = 0, \dots, N$, with
+$L = x_{\max} - x_{\min}$ and
+
+$$
+X(s) = x_{\min} + L\, s \quad \text{(uniform)}, \qquad
+X(s) = x_{\min} + L \left(s + \frac{\alpha}{2\pi} \sin(2\pi s)\right) \quad \text{(sine)}.
+$$
+
+The width of the sine cells is close to $(L/N)\,(1 + \alpha \cos(2\pi s))$: for
+$\alpha > 0$ the cells at the centre of the domain are smaller than those at
+the ends by the factor $(1 - \alpha)/(1 + \alpha)$, and for $\alpha < 0$ they
+are larger. Both meshes are symmetric about the centre, and their end faces
+are $x_{\min}$ and $x_{\max}$ exactly.
 
 ### `&initial_condition`
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `problem` | string | `"riemann"` | kind of initial data: `"riemann"`, two constant states |
-| `x0` | real | `0.5` | position of the discontinuity, inside the domain |
-| `left` | real(3) | `1.0, 0.0, 1.0` | state left of `x0`: density, velocity, pressure |
-| `right` | real(3) | `0.125, 0.0, 0.1` | state right of `x0`: density, velocity, pressure |
+| `problem` | string | `"riemann"` | kind of initial data, below |
+| `x0` | real | `0.5` | position of the discontinuity (`"riemann"` and `"shu_osher"`), inside the domain |
+| `left` | real(3) | `1.0, 0.0, 1.0` | state left of `x0` (`"riemann"`): density, velocity, pressure |
+| `right` | real(3) | `0.125, 0.0, 0.1` | state right of `x0` (`"riemann"`): density, velocity, pressure |
 
-Densities and pressures must be positive. The cell that contains `x0` takes
-the exact cell average of the initial data: the conservative states weighted
-by the fractions of the cell on each side. The initial data are then a
-continuous function of `x0`, differentiable except where `x0` falls on a cell
-face.
+Densities and pressures must be positive. The problems, with
+$L = x_{\max} - x_{\min}$ and the states written $[\rho, u, p]$:
+
+| `problem` | Initial data | Standard case |
+|---|---|---|
+| `"riemann"` | `left` for $x < x_0$, `right` for $x > x_0$ | Sod's problem (the defaults), $t = 0.2$ |
+| `"woodward_colella"` | $\rho = 1$, $u = 0$, and $p = 1000$ for $x < x_{\min} + L/10$, $p = 0.01$ in the middle, $p = 100$ for $x > x_{\min} + 9L/10$ [Woodward and Colella, 1984] | $[0, 1]$, reflective ends, $t = 0.038$ |
+| `"shu_osher"` | $[3.857143, 2.629369, 10.33333]$ for $x < x_0$, $[1 + 0.2 \sin(5x), 0, 1]$ for $x > x_0$ [Shu and Osher, 1989] | $[-5, 5]$, $x_0 = -4$, $t = 1.8$ |
+| `"density_wave"` | $\rho = 1 + 0.2 \sin(2\pi (x - x_{\min})/L)$, $u = 1$, $p = 1$ | periodic ends; after $t = L$ the wave is back in place |
+
+Each cell takes the exact cell average of the conservative variables of the
+initial data. A cell cut by a discontinuity takes the states weighted by the
+fractions of the cell on each side, so the initial data are a continuous
+function of `x0`, differentiable except where `x0` falls on a cell face; the
+averages of the sines are computed in closed form. The cases
+[`woodward_colella.nml`](../cases/woodward_colella.nml),
+[`shu_osher.nml`](../cases/shu_osher.nml) and
+[`density_wave.nml`](../cases/density_wave.nml) set up the standard cases.
 
 ### `&boundary`
 
@@ -179,9 +227,22 @@ ends.
 | `t_final` | real | `0.2` | final time, positive |
 | `cfl` | real | `0.8` | CFL number of the adaptive time step, in $(0, 1]$ for the first-order scheme |
 | `dt` | real | `0.0` | prescribed time step; 0: adaptive, from `cfl` |
-| `max_steps` | integer | `1000000` | largest number of time steps |
+| `max_steps` | integer | `1000000` | largest number of time steps of the run, counted from $t = 0$ |
 
-The last step is shortened so that the run ends exactly at `t_final`.
+The CFL number of a step $\Delta t$ is
+$\nu = \Delta t \max_j (|u_j| + a_j)/\Delta x_j$, with the speed of sound
+$a_j$ of cell $j$. The adaptive step has $\nu$ = `cfl`; a prescribed step
+whose CFL number exceeds the limit of the scheme (1 for the first-order
+scheme) stops the run. In both cases a step that would pass an output time
+$t_k$ is shortened to end on it, so the snapshots are at the $t_k$ exactly and
+the run ends exactly at `t_final`; a step that would stop short of $t_k$ by
+less than $10^{-9}$ of its length is stretched to $t_k$ instead, so that the
+rounding errors of the accumulated time never leave a tiny last step.
+
+In the exploratory mode, a step after which some cell has a density or a
+pressure that is not positive is halved and taken again, at most 20 times;
+the number of halvings is reported in `run.json`. The differentiable mode
+stops the run instead.
 
 ### `&output`
 
@@ -190,6 +251,10 @@ The last step is shortened so that the run ends exactly at `t_final`.
 | `folder` | string | `""` | results folder; empty: `results/` followed by the name of the input file without its extension |
 | `n_snapshots` | integer | `1` | the solution is written at $t_k = k\, t_{\mathrm{final}} / n$, $k = 0, \dots, n$, with $n$ = `n_snapshots` |
 | `log_every` | integer | `100` | time steps between progress lines; 0: none |
+| `checkpoint_every` | integer | `0` | time steps between checkpoints, also written at the end of the run; 0: none |
+
+[docs/output.md](output.md) describes the files written in the folder and the
+restart from a checkpoint.
 
 ## Differentiable mode
 
@@ -202,9 +267,11 @@ requires. The validation then demands:
 - `dt > 0`, so that the time steps are prescribed instead of computed from the
   solution.
 
-The later phases add their own rules (only differentiable fluxes and limiters,
-implicit steps solved by Newton's method); a loss of positivity stops a run in
-this mode instead of being corrected.
+A run in this mode stops if a density or a pressure is not positive after a
+step, instead of halving the step as the exploratory mode does, since a step
+that depends on the solution would make the result non-differentiable. The
+later phases add their own rules (only differentiable fluxes and limiters,
+implicit steps solved by Newton's method).
 
 ## Exact solution
 
@@ -217,9 +284,15 @@ exact solution on the mesh of the case, at the output times $t_k$ of
 `&output`, to `exact_0000.csv`, `exact_0001.csv`, ... in the results folder
 (columns `x,rho,u,p`, with 17 significant digits). It also prints the wave
 structure: the star region, the kind and the speeds of the waves and, in a
-closed tube, the reflection of the shock.
+closed tube, the reflection of the shock. `sod1d run` compares its solution
+with the same exact solution, when there is one, and writes the norms of the
+errors in `run.json`.
 
-The boundary conditions decide which exact solution is computed:
+The exact solution is known for the Riemann problem in a tube and for the
+density wave with periodic boundaries, whose profile is carried without change
+at the velocity 1; no exact solution is known for the problems of Woodward and
+Colella and of Shu and Osher. For the Riemann problem the boundary conditions
+decide which exact solution is computed:
 
 - `"transmissive"` ends are open: the waves leave the tube and the solution is
   that of the Riemann problem at every time;
@@ -227,7 +300,7 @@ The boundary conditions decide which exact solution is computed:
   initially, and a shock that reaches a wall reflects;
 - `"dirichlet"` ends are fixed: the solution is exact until the first wave
   reaches them;
-- `"periodic"` boundaries have no exact solution here.
+- `"periodic"` boundaries have no exact solution of the Riemann problem.
 
 The solution is exact until the reflected shock meets the contact
 discontinuity, the head of a rarefaction reaches a wall, or a wave reaches a

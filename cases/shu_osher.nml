@@ -1,0 +1,24 @@
+! Shock-entropy wave interaction of Shu and Osher (J. Comput. Phys. 83, 1989):
+! a Mach 3 shock, at x0 = -4 on [-5, 5], moves into a gas at rest whose density
+! varies as 1 + 0.2 sin(5x). Behind the shock the waves of density are
+! compressed into short waves, which first-order schemes smear; no exact
+! solution is known.
+
+&mesh
+    x_min = -5.0
+    x_max = 5.0
+    n_cells = 800
+/
+
+&initial_condition
+    problem = "shu_osher"
+    x0 = -4.0
+/
+
+&time
+    t_final = 1.8
+/
+
+&output
+    folder = "results/shu_osher"
+/

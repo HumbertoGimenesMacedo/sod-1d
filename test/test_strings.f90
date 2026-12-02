@@ -3,7 +3,8 @@ module test_strings
     use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_positive_inf, &
                                                                                 ieee_negative_inf
     use sod1d_kinds, only: wp
-    use sod1d_strings, only: to_lower, quote, format_integer, format_real
+    use sod1d_strings, only: to_lower, quote, format_integer, format_real, format_rounded, &
+                             snapshot_label
     use testdrive, only: new_unittest, unittest_type, error_type, check, test_failed
     implicit none(type, external)
     private
@@ -22,7 +23,9 @@ contains
                     new_unittest("integers", test_format_integer), &
                     new_unittest("shortest form of reals", test_format_real_examples), &
                     new_unittest("non-finite reals", test_format_real_non_finite), &
-                    new_unittest("reals read back exactly", test_format_real_round_trip) &
+                    new_unittest("reals read back exactly", test_format_real_round_trip), &
+                    new_unittest("rounded reals", test_format_rounded), &
+                    new_unittest("labels of the snapshots", test_snapshot_label) &
                     ]
     end subroutine collect_strings
 
@@ -33,13 +36,16 @@ contains
         call check(error, to_lower("HLLC_Flux 2, Van-Leer!"), "hllc_flux 2, van-leer!")
     end subroutine test_to_lower
 
-    !> Double quotes by default, apostrophes when the text has a double quote.
+    !> Double quotes, with the double quotes inside doubled; apostrophes are
+    !> kept as they are.
     subroutine test_quote(error)
         type(error_type), allocatable, intent(out) :: error
 
         call check(error, quote("results/sod"), '"results/sod"')
         if (allocated(error)) return
-        call check(error, quote('say "hi"'), "'say ""hi""'")
+        call check(error, quote('say "hi"'), '"say ""hi"""')
+        if (allocated(error)) return
+        call check(error, quote("it's "//'"here"'), '"it''s ""here"""')
     end subroutine test_quote
 
     !> Integers in their shortest decimal form.
@@ -125,5 +131,26 @@ contains
             end if
         end do
     end subroutine test_format_real_round_trip
+
+    !> Rounding to a number of significant digits, in the form of format_real.
+    subroutine test_format_rounded(error)
+        type(error_type), allocatable, intent(out) :: error
+
+        call check(error, format_rounded(0.12345678_wp, 6)//" "// &
+                   format_rounded(2.0e-4_wp/3.0_wp, 3)//" "//format_rounded(0.2_wp, 6)//" "// &
+                   format_rounded(-123456789.0_wp, 2)//" "//format_rounded(0.0_wp, 6)//" "// &
+                   format_rounded(huge(1.0_wp), 1)//" "// &
+                   format_rounded(ieee_value(1.0_wp, ieee_quiet_nan), 6), &
+                   "0.123457 0.0000667 0.2 -1.2e8 0.0 1.7976931348623157e308 NaN")
+    end subroutine test_format_rounded
+
+    !> At least four digits, and as many as the last index has.
+    subroutine test_snapshot_label(error)
+        type(error_type), allocatable, intent(out) :: error
+
+        call check(error, snapshot_label(0, 1)//" "//snapshot_label(7, 100)//" "// &
+                   snapshot_label(7, 10000)//" "//snapshot_label(12345, 12345), &
+                   "0000 0007 00007 12345")
+    end subroutine test_snapshot_label
 
 end module test_strings

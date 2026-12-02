@@ -38,8 +38,10 @@ module sod1d_config
     !> Accepted values of the options.
     character(len=*), parameter :: units_choices(*) = [character(len=13) :: &
                                                        "dimensionless", "si"]
-    character(len=*), parameter :: spacing_choices(*) = [character(len=7) :: "uniform"]
-    character(len=*), parameter :: problem_choices(*) = [character(len=7) :: "riemann"]
+    character(len=*), parameter :: spacing_choices(*) = [character(len=7) :: "uniform", "sine"]
+    character(len=*), parameter :: problem_choices(*) = [character(len=16) :: &
+                                                         "riemann", "woodward_colella", &
+                                                         "shu_osher", "density_wave"]
     character(len=*), parameter :: boundary_choices(*) = [character(len=12) :: &
                                                           "transmissive", "reflective", &
                                                           "periodic", "dirichlet"]
@@ -63,6 +65,7 @@ module sod1d_config
     !> Group `&mesh`: domain and cells.
     type :: mesh_config_t
         character(len=name_len) :: spacing = "uniform"  !! distribution of the cells
+        real(wp) :: stretching = 0.0_wp                 !! amplitude of the sine spacing
         real(wp) :: x_min = 0.0_wp                      !! left end of the domain
         real(wp) :: x_max = 1.0_wp                      !! right end of the domain
         integer :: n_cells = 400                        !! number of cells
@@ -104,6 +107,7 @@ module sod1d_config
         character(len=path_len) :: folder = ""  !! results folder; "": results/<input name>
         integer :: n_snapshots = 1   !! solutions written at k t_final / n_snapshots
         integer :: log_every = 100   !! steps between progress lines; 0: none
+        integer :: checkpoint_every = 0  !! steps between checkpoints; 0: none
     end type output_config_t
 
     !> Complete configuration of a simulation.
@@ -181,6 +185,7 @@ contains
                same_real(a%physics%density_ref, b%physics%density_ref) .and. &
                same_real(a%physics%pressure_ref, b%physics%pressure_ref) .and. &
                a%mesh%spacing == b%mesh%spacing .and. &
+               same_real(a%mesh%stretching, b%mesh%stretching) .and. &
                same_real(a%mesh%x_min, b%mesh%x_min) .and. &
                same_real(a%mesh%x_max, b%mesh%x_max) .and. &
                a%mesh%n_cells == b%mesh%n_cells .and. &
@@ -201,7 +206,8 @@ contains
                a%time%max_steps == b%time%max_steps .and. &
                a%output%folder == b%output%folder .and. &
                a%output%n_snapshots == b%output%n_snapshots .and. &
-               a%output%log_every == b%output%log_every
+               a%output%log_every == b%output%log_every .and. &
+               a%output%checkpoint_every == b%output%checkpoint_every
     end function same_config
 
     !> Checks of the group &physics.
@@ -233,10 +239,20 @@ contains
         type(simulation_config_t), intent(in) :: config
         type(message_list_t), intent(inout) :: messages
 
-        logical :: min_ok, max_ok
+        logical :: min_ok, max_ok, ok
 
         associate (mesh => config%mesh)
             call check_choice(messages, "mesh.spacing", mesh%spacing, spacing_choices)
+            call check_finite(messages, "mesh.stretching", mesh%stretching, ok)
+            if (ok) then
+                if (abs(mesh%stretching) >= 1.0_wp) then
+                    call messages%add(real_item("mesh.stretching", mesh%stretching)// &
+                                      ": must lie in (-1, 1)")
+                else if (abs(mesh%stretching) > 0.0_wp .and. mesh%spacing /= "sine") then
+                    call messages%add(real_item("mesh.stretching", mesh%stretching)// &
+                                      ": used only with mesh.spacing = ""sine""")
+                end if
+            end if
             call check_finite(messages, "mesh.x_min", mesh%x_min, min_ok)
             call check_finite(messages, "mesh.x_max", mesh%x_max, max_ok)
             if (min_ok .and. max_ok) then
@@ -262,7 +278,9 @@ contains
             call check_choice(messages, "initial_condition.problem", ic%problem, &
                               problem_choices)
             call check_finite(messages, "initial_condition.x0", ic%x0, ok)
-            ! The range is checked only when the ends of the domain are finite.
+            ! The range is checked only when the ends of the domain are finite,
+            ! and only for the problems that use x0.
+            if (ic%problem /= "riemann" .and. ic%problem /= "shu_osher") ok = .false.
             if (ok .and. ieee_is_finite(mesh%x_min) .and. ieee_is_finite(mesh%x_max)) then
                 if (.not. (ic%x0 > mesh%x_min .and. ic%x0 < mesh%x_max)) &
                     call messages%add(real_item("initial_condition.x0", ic%x0)// &
@@ -374,6 +392,10 @@ contains
             if (output%log_every < 0) &
                 call messages%add("output.log_every = "//format_integer(output%log_every)// &
                                   ": must be nonnegative (0 disables the progress lines)")
+            if (output%checkpoint_every < 0) &
+                call messages%add("output.checkpoint_every = "// &
+                                  format_integer(output%checkpoint_every)// &
+                                  ": must be nonnegative (0 disables the checkpoints)")
         end associate
     end subroutine validate_output
 

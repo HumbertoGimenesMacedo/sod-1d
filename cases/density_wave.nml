@@ -1,0 +1,26 @@
+! Smooth density wave: rho = 1 + 0.2 sin(2 pi x) carried by a uniform flow,
+! u = 1 and p = 1, on [0, 1] with periodic boundaries. After t = 1 the wave is
+! back at its initial position. The exact solution is known at every time, so
+! the case measures the order of accuracy on smooth flows: the first-order
+! scheme halves its error when the number of cells doubles.
+
+&mesh
+    n_cells = 200
+/
+
+&initial_condition
+    problem = "density_wave"
+/
+
+&boundary
+    left = "periodic"
+    right = "periodic"
+/
+
+&time
+    t_final = 1.0
+/
+
+&output
+    folder = "results/density_wave"
+/

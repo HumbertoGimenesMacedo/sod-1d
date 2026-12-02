@@ -33,8 +33,8 @@ resolution of discontinuities and cost). Flows with a variable cross-section
 | 1 | Physical core | | done |
 | 2 | Input | | done |
 | 3 | Exact solutions: Riemann problem, shock reflection, shock-tube relation | | done |
-| 4 | First complete solver (first order), open and closed tubes | v0.1.0 | next |
-| 5 | Post-processing and solution metrics | | planned |
+| 4 | First complete solver (first order), open and closed tubes | v0.1.0 | done |
+| 5 | Post-processing and solution metrics | | next |
 | 6 | Numerical fluxes, including Godunov's | | planned |
 | 7 | Second order and positivity preservation | v0.2.0 | planned |
 | 8 | Implicit time integration | v0.3.0 | planned |
@@ -177,9 +177,10 @@ Mach numbers of the pressure ratios 5 to 100 of the CC-299 cases.
 
 ### Phase 4: first complete solver (first order), open and closed tubes
 
-- `mesh` (uniform, or non-uniform from a given stretching function), `state`
-  (ghost cells), `boundary` (Dirichlet, transmissive, reflective wall,
-  periodic).
+- `mesh` (uniform, or non-uniform from a given stretching function: the sine
+  stretching $X(s) = x_{\min} + L\,(s + \alpha \sin(2\pi s)/(2\pi))$),
+  `state` (ghost cells), `boundary` (Dirichlet, transmissive, reflective
+  wall, periodic).
 - `initial_conditions`: Riemann problem with volume fractions in the cell
   containing $x_0$ (so that the initial data are differentiable with respect to
   $x_0$), Woodward-Colella blast wave, Shu-Osher, smooth density wave.
@@ -198,8 +199,9 @@ Mach numbers of the pressure ratios 5 to 100 of the CC-299 cases.
 Tests: conservation of mass, momentum and energy to round-off with periodic
 boundaries; with walls, mass and energy conserved to round-off and momentum
 changed only by the pressure forces on the walls; mirror symmetry; on Sod's
-problem, $L^1$ convergence rates close to 1/2 for $\rho$ and close to 1 for
-$p$ and $u$; the closed tube against the exact solution of phase 3 until the
+problem, $L^1$ convergence rates tending to 1/2 for $\rho$ and to 1 for $p$
+and $u$ (0.64, 0.76 and 0.80 from 400 to 800 cells); first order on the
+density wave; the closed tube against the exact solution of phase 3 until the
 reflected shock meets the contact (at $t \approx 0.4068$ for Sod's problem on
 $[0, 1]$); a restarted run reproduces the continuous run bit for bit.
 

@@ -7,6 +7,11 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-02
+
+The first complete solver: first-order finite volumes for shock tubes and
+Riemann problems, open and closed, verified against the exact solutions.
+
 ### Added
 
 - fpm project skeleton: package `sod1d`, version module, command-line program
@@ -71,6 +76,41 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   C helper).
 - Reference solutions from `sodshock` and from `scripts/exact_riemann.py` in
   `test/data/`, with their provenance.
+- First complete solver (phase 4): uniform and sine meshes (`sod1d_mesh`,
+  option `mesh.stretching`); the state with ghost cells (`sod1d_state`);
+  transmissive, reflective, periodic and Dirichlet boundaries
+  (`sod1d_boundary`); exact initial cell averages of the Riemann problem, the
+  blast waves of Woodward and Colella, the problem of Shu and Osher and a
+  smooth density wave (`sod1d_initial_conditions`); the Rusanov flux, with its
+  smooth version for the differentiable mode (`sod1d_numerical_flux`); the
+  semi-discrete operator with the fluxes through the ends
+  (`sod1d_spatial_operator`); adaptive or prescribed steps that land exactly on
+  the output times, and the positivity check (`sod1d_time_step_control`).
+- Diagnostics of a run (`sod1d_diagnostics`): totals, norms of the errors
+  weighted by the widths of the cells, smallest density and pressure; the
+  conservation defect, zero to rounding whatever the boundaries; the exact
+  solution of a case, when one is known (`sod1d_exact_solution`).
+- The simulation (`sod1d_simulation`): forward Euler, halving of the steps
+  that lose positivity in the exploratory mode and stop in the differentiable
+  mode, snapshots at the output times, errors against the exact solution,
+  progress messages (`sod1d_logger`), wall-clock and processor times of the
+  run and of its parts (`sod1d_timer`).
+- Command `sod1d run FILE [--restart CHECKPOINT] [GROUP.NAME=VALUE ...]`, with
+  the metadata of the run in `run.json` (`sod1d_json`, `sod1d_metadata`) and
+  checkpoints from which a run continues bit for bit (`sod1d_checkpoint`,
+  `sod1d_run_record`, option `output.checkpoint_every`), written under a
+  temporary name and renamed (`replace_file`, in the C helper).
+- Example cases `cases/sod_closed.nml`, `cases/woodward_colella.nml`,
+  `cases/shu_osher.nml` and `cases/density_wave.nml`; the CI runs every case,
+  validates its `run.json` and restarts a run from its checkpoint.
+- Description of the results, `docs/output.md`.
+- Tests of the solver: free stream on uniform and sine meshes; conservation to
+  rounding with periodic boundaries and of mass and energy between walls;
+  mirror symmetry; $L^1$ convergence on Sod's problem and first order on the
+  density wave; the closed tube against the exact solution until the reflected
+  shock meets the contact; landing on the output times; a restarted run equal
+  bit for bit to the continuous one; positivity on Toro's test 2; the
+  differentiable mode; input in SI units; the failures of a run.
 
 ### Changed
 
@@ -78,10 +118,17 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
 - The original MATLAB code was moved, unchanged, to `legacy/matlab`, with a
   README describing its use and its known limitations.
 - The CI runs on pushes to `main` only; the `master` branch no longer exists.
+- `sod1d exact` builds the mesh of the case, uniform or sine, and gives the
+  exact solution of the density wave; for the problems without an exact
+  solution it says so.
 
 ### Fixed
 
 - Roadmap: with reflective walls, momentum is not conserved (the walls exert
   pressure forces); the test of phase 4 checks the momentum balance instead.
+- Strings with both quotes and apostrophes (an output folder `it's "here"`)
+  are written to input files as valid Fortran constants, with the double
+  quotes doubled.
 
-[Unreleased]: https://github.com/HumbertoGimenesMacedo/sod-1d/compare/v0-matlab...HEAD
+[Unreleased]: https://github.com/HumbertoGimenesMacedo/sod-1d/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/HumbertoGimenesMacedo/sod-1d/compare/v0-matlab...v0.1.0

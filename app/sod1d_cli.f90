@@ -4,6 +4,8 @@
 !>   prints the complete configuration.
 !> - `exact FILE [GROUP.NAME=VALUE ...]`: writes the cell averages of the exact
 !>   solution of the case at the output times.
+!> - `run FILE [--restart CHECKPOINT] [GROUP.NAME=VALUE ...]`: runs the case,
+!>   from t = 0 or from a checkpoint.
 !>
 !> On failure a command writes every problem found to the standard error and
 !> stops with exit status 1.
@@ -11,23 +13,24 @@ module sod1d_cli
     use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
     use sod1d_kinds, only: wp
     use sod1d_version, only: version_string
-    use sod1d_strings, only: string_t, format_integer, format_real
+    use sod1d_strings, only: string_t, append_string, format_integer, format_real, &
+                             format_rounded, snapshot_label
     use sod1d_messages, only: message_list_t
     use sod1d_nondim, only: reference_scales_t, velocity_scale, time_scale
     use sod1d_config, only: simulation_config_t, validate_config, reference_scales_of
     use sod1d_config_io, only: read_config, write_config
     use sod1d_eos_ideal_gas, only: primitive_from_conservative
-    use sod1d_exact_riemann, only: riemann_solution_t
-    use sod1d_shock_reflection, only: tube_solution_t, solve_tube, limit_description, &
-                                      end_open, end_wall, end_fixed, tube_solved, &
-                                      tube_moving_gas_at_wall
-    use sod1d_exact_averages, only: exact_cell_averages
+    use sod1d_shock_reflection, only: tube_solution_t, limit_description
+    use sod1d_mesh, only: mesh_t, build_mesh, spacing_uniform, spacing_sine
+    use sod1d_exact_solution, only: exact_solution_t, prepare_exact_solution, exact_averages, &
+                                    exact_tube
+    use sod1d_simulation, only: simulation_options_t, simulation_result_t, run_simulation
     use sod1d_filesystem, only: make_folders, file_stem
     use sod1d_csv, only: write_solution_csv
     implicit none(type, external)
     private
 
-    public :: check_command, exact_command, print_usage, get_argument
+    public :: check_command, exact_command, run_command, print_usage, get_argument
 
 contains
 
@@ -50,68 +53,91 @@ contains
     subroutine exact_command()
         character(len=:), allocatable :: filename, folder, name, message
         type(simulation_config_t) :: config
-        type(tube_solution_t) :: tube
-        real(wp), allocatable :: faces(:), centres(:), q(:, :), w(:, :)
+        type(exact_solution_t) :: exact
+        type(mesh_t) :: mesh
+        real(wp), allocatable :: q(:, :), w(:, :)
         real(wp) :: t
-        integer :: status, k, j, n
+        integer :: status, k, j, n_snapshots
 
         call read_input("exact", filename, config)
 
-        associate (ic => config%initial_condition, mesh => config%mesh, &
-                   gamma => config%physics%gamma)
-            call solve_tube(ic%left, ic%right, gamma, gamma, mesh%x_min, mesh%x_max, ic%x0, &
-                            end_kind(config%boundary%left), end_kind(config%boundary%right), &
-                            tube, status)
-            if (status == tube_moving_gas_at_wall) then
-                call fail(filename, "the exact solution with a reflective boundary needs "// &
-                          "the gas next to the wall at rest initially")
-            else if (status /= tube_solved) then
-                call fail(filename, "the exact Riemann solver did not converge")
-            end if
-            if (config%time%t_final > tube%valid_until) &
-                call fail(filename, "the exact solution of this case is known until t = "// &
-                          format_real(tube%valid_until)//", when "// &
-                          limit_description(tube%limit)//"; time.t_final = "// &
-                          format_real(config%time%t_final))
+        call prepare_exact_solution(config, exact)
+        if (.not. exact%available) call fail(filename, exact%note)
+        if (config%time%t_final > exact%valid_until) &
+            call fail(filename, "the exact solution of this case is known until t = "// &
+                      format_real(exact%valid_until)//", when "//exact%note// &
+                      "; time.t_final = "//format_real(config%time%t_final))
 
-            n = mesh%n_cells
-            allocate (faces(0:n), centres(n), q(3, n), w(3, n))
-            do j = 0, n
-                faces(j) = mesh%x_min + (mesh%x_max - mesh%x_min)*real(j, wp)/real(n, wp)
+        call build_mesh(config%mesh%x_min, config%mesh%x_max, config%mesh%n_cells, &
+                        merge(spacing_sine, spacing_uniform, config%mesh%spacing == "sine"), &
+                        config%mesh%stretching, mesh)
+        allocate (q(3, mesh%n), w(3, mesh%n))
+
+        folder = trim(config%output%folder)
+        if (len(folder) == 0) folder = "results/"//file_stem(filename)
+        call make_folders(folder, status)
+        if (status /= 0) call fail(filename, "cannot create the folder "//folder// &
+                                   " (error "//format_integer(status)//")")
+
+        if (exact%kind == exact_tube) then
+            call describe(exact%tube, filename, config%time%t_final)
+        else
+            write (output_unit, '(a)') "Exact solution of "//filename//", to t = "// &
+                format_real(config%time%t_final)
+            write (output_unit, '(a)') "density wave carried at the velocity 1, "// &
+                "exact at every time"
+        end if
+        n_snapshots = config%output%n_snapshots
+        do k = 0, n_snapshots
+            t = config%time%t_final*real(k, wp)/real(n_snapshots, wp)
+            if (k == n_snapshots) t = config%time%t_final
+            call exact_averages(exact, mesh%faces, t, q)
+            do j = 1, mesh%n
+                w(:, j) = primitive_from_conservative(q(:, j), config%physics%gamma)
             end do
-            centres = 0.5_wp*(faces(0:n - 1) + faces(1:n))
-
-            folder = trim(config%output%folder)
-            if (len(folder) == 0) folder = "results/"//file_stem(filename)
-            call make_folders(folder, status)
-            if (status /= 0) call fail(filename, "cannot create the folder "//folder// &
-                                       " (error "//format_integer(status)//")")
-
-            call describe(tube, filename, config%time%t_final)
-            do k = 0, config%output%n_snapshots
-                t = config%time%t_final*real(k, wp)/real(config%output%n_snapshots, wp)
-                call exact_cell_averages(tube, faces, t, q)
-                do j = 1, n
-                    w(:, j) = primitive_from_conservative(q(:, j), gamma)
-                end do
-                name = folder//"/exact_"//snapshot_label(k, config%output%n_snapshots)//".csv"
-                call write_solution_csv(name, centres, w, status, message)
-                if (status /= 0) call fail(filename, "cannot write "//name//": "//message)
-                write (output_unit, '(a)') "wrote "//name//" (t = "//short(t)//", "// &
-                    format_integer(n)//" cells)"
-            end do
-        end associate
+            name = folder//"/exact_"//snapshot_label(k, n_snapshots)//".csv"
+            call write_solution_csv(name, mesh%centres, w, status, message)
+            if (status /= 0) call fail(filename, "cannot write "//name//": "//message)
+            write (output_unit, '(a)') "wrote "//name//" (t = "//short(t)//", "// &
+                format_integer(mesh%n)//" cells)"
+        end do
     end subroutine exact_command
 
+    !> Command `run`: runs the case, from t = 0 or from the checkpoint given
+    !> after --restart.
+    subroutine run_command()
+        character(len=:), allocatable :: filename, restart_file
+        type(simulation_config_t) :: config
+        type(simulation_options_t) :: options
+        type(simulation_result_t) :: result
+        type(message_list_t) :: messages
+        integer :: i
+
+        call read_input("run", filename, config, restart_file)
+        options%input_name = filename
+        if (allocated(restart_file)) options%restart_file = restart_file
+        call run_simulation(config, options, result, messages)
+        if (messages%count() > 0) then
+            do i = 1, messages%count()
+                write (error_unit, '(a)') "sod1d: "//filename//": "//messages%get(i)
+            end do
+            stop 1, quiet = .true.
+        end if
+    end subroutine run_command
+
     !> Reads the input file named by the second argument with the overrides
-    !> given after it, and validates it; stops on any problem.
-    subroutine read_input(command, filename, config)
+    !> given after it, and validates it; stops on any problem. The option
+    !> --restart CHECKPOINT, accepted when `restart_file` is present, may come
+    !> anywhere among the overrides.
+    subroutine read_input(command, filename, config, restart_file)
         character(len=*), intent(in) :: command
         character(len=:), allocatable, intent(out) :: filename
         type(simulation_config_t), intent(out) :: config
+        character(len=:), allocatable, intent(out), optional :: restart_file
 
         type(string_t), allocatable :: overrides(:)
         type(message_list_t) :: messages
+        character(len=:), allocatable :: argument
         integer :: i, n
 
         n = command_argument_count()
@@ -122,9 +148,26 @@ contains
         end if
 
         filename = get_argument(2)
-        allocate (overrides(n - 2))
-        do i = 3, n
-            overrides(i - 2)%text = get_argument(i)
+        allocate (overrides(0))
+        i = 3
+        do while (i <= n)
+            argument = get_argument(i)
+            if (argument == "--restart") then
+                if (.not. present(restart_file)) then
+                    write (error_unit, '(a)') "sod1d: the option --restart is accepted only "// &
+                        "by the command run"
+                    stop 1, quiet = .true.
+                else if (i == n) then
+                    write (error_unit, '(a)') "sod1d: the option --restart needs the name "// &
+                        "of a checkpoint"
+                    stop 1, quiet = .true.
+                end if
+                restart_file = get_argument(i + 1)
+                i = i + 2
+            else
+                call append_string(overrides, argument)
+                i = i + 1
+            end if
         end do
 
         call read_config(filename, config, messages, overrides)
@@ -196,46 +239,12 @@ contains
             " m/s, time "//format_real(time_scale(scales))//" s"
     end subroutine write_scales
 
-    !> Kind of tube end of a boundary condition; stops for periodic ones.
-    function end_kind(boundary) result(kind_of_end)
-        character(len=*), intent(in) :: boundary
-        integer :: kind_of_end
-
-        select case (boundary)
-        case ("reflective")
-            kind_of_end = end_wall
-        case ("dirichlet")
-            kind_of_end = end_fixed
-        case ("transmissive")
-            kind_of_end = end_open
-        case default
-            write (error_unit, '(a)') "sod1d: the exact solution with "//trim(boundary)// &
-                " boundaries is not available"
-            stop 1, quiet = .true.
-        end select
-    end function end_kind
-
-    !> Label of snapshot k, with at least four digits: 0007.
-    pure function snapshot_label(k, n) result(label)
-        integer, intent(in) :: k
-        integer, intent(in) :: n
-        character(len=:), allocatable :: label
-
-        label = format_integer(k)
-        label = repeat("0", max(4, len(format_integer(n))) - len(label))//label
-    end function snapshot_label
-
     !> A real rounded to six significant digits, in its shortest form.
-    function short(x) result(text)
+    pure function short(x) result(text)
         real(wp), intent(in) :: x
         character(len=:), allocatable :: text
 
-        character(len=32) :: buffer
-        real(wp) :: rounded
-
-        write (buffer, '(es32.5e3)') x
-        read (buffer, *) rounded
-        text = format_real(rounded)
+        text = format_rounded(x, 6)
     end function short
 
     !> Writes a message to the standard error and stops with exit status 1.
@@ -274,12 +283,18 @@ contains
         write (unit, '(a)') "  exact FILE [GROUP.NAME=VALUE ...]"
         write (unit, '(a)') "                   write the cell averages of the exact solution of"
         write (unit, '(a)') "                   the case at the output times"
+        write (unit, '(a)') "  run FILE [--restart CHECKPOINT] [GROUP.NAME=VALUE ...]"
+        write (unit, '(a)') "                   run the case: write the solution at the output"
+        write (unit, '(a)') "                   times, the metadata of the run and the requested"
+        write (unit, '(a)') "                   checkpoints; with --restart, continue the run"
+        write (unit, '(a)') "                   saved in CHECKPOINT"
         write (unit, '(a)') ""
         write (unit, '(a)') "Options:"
         write (unit, '(a)') "  -h, --help       show this message"
         write (unit, '(a)') "  -v, --version    show the version"
         write (unit, '(a)') ""
-        write (unit, '(a)') "The input file is described in docs/input.md."
+        write (unit, '(a)') "The input file is described in docs/input.md, the results in"
+        write (unit, '(a)') "docs/output.md."
     end subroutine print_usage
 
 end module sod1d_cli

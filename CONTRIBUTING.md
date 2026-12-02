@@ -41,14 +41,16 @@ fpm test --profile debug --flag "-std=f2018 -fcheck=all -ffpe-trap=invalid,zero,
 ```
 
 Tests use [test-drive](https://github.com/fortran-lang/test-drive). Each module
-`src/.../sod1d_<name>.f90` has a test module `test/test_<name>.f90` with a
-`collect_<name>` subroutine, registered in `test/main.f90`. Tests are of three
-kinds:
+`src/.../sod1d_<name>.f90`, or each group of closely related modules, has a
+test module `test/test_<name>.f90` with a `collect_<name>` subroutine,
+registered in `test/main.f90`; the complete runs are tested in
+`test/test_simulation.f90`. Tests are of three kinds:
 
 - unit tests of single procedures;
 - verification tests against exact solutions and expected convergence rates;
 - regression tests against stored results, whose provenance (case, commit,
-  compiler and flags) is recorded next to the data in `test/data/`.
+  compiler and flags) is recorded next to the data in `test/data/`, or in the
+  comment of the test for a few numbers.
 
 ## Fortran conventions
 
@@ -64,9 +66,10 @@ Language:
 - Library code never calls `stop`; errors are returned through a status
   argument or reported by a dedicated error routine.
 - Input and output happen only in the input and output modules.
-- C is used only for what standard Fortran cannot do (creating folders), in
-  small files of `src/io/` called through `bind(c)` interfaces; the C code
-  follows C99 and POSIX, with the equivalent calls on Windows.
+- C is used only for what standard Fortran cannot do (creating folders,
+  renaming files), in small files of `src/io/` called through `bind(c)`
+  interfaces; the C code follows C99 and POSIX, with the equivalent calls on
+  Windows.
 
 Organization:
 

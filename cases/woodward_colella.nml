@@ -1,0 +1,28 @@
+! Interacting blast waves of Woodward and Colella (J. Comput. Phys. 54, 1984):
+! gas at rest between two walls on [0, 1], with the pressure 1000 in the first
+! tenth, 100 in the last tenth and 0.01 between them. Two strong shocks and two
+! rarefactions form, reflect at the walls and collide; no exact solution is
+! known, and the reference solutions of the literature are computed on fine
+! meshes.
+
+&mesh
+    n_cells = 800
+/
+
+&initial_condition
+    problem = "woodward_colella"
+/
+
+&boundary
+    left = "reflective"
+    right = "reflective"
+/
+
+&time
+    t_final = 0.038
+/
+
+&output
+    folder = "results/woodward_colella"
+    n_snapshots = 4
+/
