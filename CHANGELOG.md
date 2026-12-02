@@ -7,6 +7,72 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-02
+
+Implicit time integration: the θ-method solved by Newton's method, with the
+Jacobians of the semi-discrete operator and a block LU factorization of
+banded block matrices.
+
+### Added
+
+- The θ-method (phase 8): `time.integrator = "theta"`, backward Euler for
+  θ = 1 and the trapezoidal rule for θ = 1/2, A-stable for θ in [1/2, 1] and
+  so without CFL limit; each step solved by Newton's method from Q^n, with
+  damping while an iterate is not admissible and the scaled residual
+  max |R| / W as stopping test, and completed in conservation form,
+  Q^(n+1) = Q* - R(Q*), so that the conservation defect stays at rounding
+  (`sod1d_theta_method`). The linearized θ-method, one Newton iteration per
+  step with linearized fluxes through the ends, is an option.
+- Jacobians of the semi-discrete operator and of the fluxes through the ends,
+  assembled face by face so that their columns telescope: analytic for
+  constant reconstruction with the fluxes of Rusanov, HLL, Steger–Warming and
+  van Leer, and by forward differences of the face fluxes with coloring
+  (Curtis, Powell and Reid) for every scheme, 2 g colors for g ghost cells
+  (`sod1d_residual_jacobian`).
+- Block matrices of variable bandwidth stored inside their envelope, with
+  the corners of periodic boundaries, and their block LU factorization
+  without pivoting between blocks; the diagonal blocks are inverted by
+  Gauss–Jordan elimination with partial pivoting (`sod1d_block_banded`).
+- `face_fluxes` in `sod1d_spatial_operator`: the numerical fluxes of every
+  face, from which `spatial_residual` now computes L(Q), bit for bit as
+  before.
+- Input: `time.theta`, `time.newton_tolerance`, `time.newton_max_iterations`,
+  `time.linearized` and `time.jacobian` (`"auto"`, `"analytic"` or
+  `"finite_differences"`), checked whatever the integrator; with `"theta"`
+  `time.cfl` takes any positive value and a prescribed step any CFL number.
+  The differentiable mode solves every step by Newton's method and refuses
+  the linearized steps. MUSCL needs at least 2 cells.
+- `run.json` records the Newton iterations of the run (`newton`: the total
+  and the most in one step) and the new parameters; the log line names θ,
+  the tolerance and the Jacobian. A step whose Newton iterations fail is
+  halved in the exploratory mode, and the differentiable mode stops with a
+  message that names the failure.
+- Tests: the block LU against dense matrices, with periodic corners and
+  singular blocks (`test_block_banded`); the analytic Jacobians against the
+  differences for four fluxes and five pairs of boundaries, the colored
+  differences against single ones, the telescoping of the columns and the
+  colors; quadratic convergence of Newton's method; orders 1 and 2 in time,
+  also of the linearized steps; Sod's problem at CFL 10; conservation of the
+  linearized steps; the differentiable mode; a bit-for-bit restart; the
+  failures of Newton's method (`test_implicit`); the new parameters in
+  `test_config`, `test_config_io` and `test_output`.
+- Post-processing: the order in time of the θ-method on the density wave,
+  backward Euler at CFL 1 to 20 on Sod's problem, the trapezoidal rule
+  against backward Euler with MUSCL, and the cost against the explicit
+  integrators, added to `docs/verification`; figures of errors against the
+  time step and of profiles in panels; `Run.steps` and
+  `Run.newton_iterations`.
+- CI: Sod's problem by backward Euler at CFL 5 and by the trapezoidal rule
+  with MUSCL, in the differentiable mode with prescribed steps, and a restart
+  of an implicit run.
+- `docs/implicit.md`, and the references of Curtis, Powell and Reid (1974),
+  Dahlquist (1963), Hairer and Wanner (1996) and Kelley (1995).
+
+### Changed
+
+- Checkpoints have the format 3, which keeps the Newton iterations;
+  checkpoints of version 0.2.0 (format 2) are refused with a message.
+
 ## [0.2.0] - 2026-12-02
 
 Second order with positivity preservation, eight numerical fluxes and the
@@ -247,6 +313,7 @@ Riemann problems, open and closed, verified against the exact solutions.
   are written to input files as valid Fortran constants, with the double
   quotes doubled.
 
-[Unreleased]: https://github.com/HumbertoGimenesMacedo/sod-1d/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/HumbertoGimenesMacedo/sod-1d/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/HumbertoGimenesMacedo/sod-1d/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/HumbertoGimenesMacedo/sod-1d/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/HumbertoGimenesMacedo/sod-1d/compare/v0-matlab...v0.1.0

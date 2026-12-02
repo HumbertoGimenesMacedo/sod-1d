@@ -16,7 +16,7 @@ authors:
     affiliation: "Institute of Mathematics, Statistics and Scientific Computing (IMECC), University of Campinas (UNICAMP)"
 repository-code: "https://github.com/HumbertoGimenesMacedo/sod-1d"
 license: MIT
-version: 0.2.0
+version: 0.3.0
 date-released: "2026-12-02"
 keywords:
   - Euler equations
