@@ -116,6 +116,19 @@ class Run:
         return float(self.metadata["timings"]["total"]["cpu_seconds"])
 
     @property
+    def steps(self) -> int:
+        """Time steps taken."""
+        return int(self.metadata["steps"])
+
+    @property
+    def newton_iterations(self) -> tuple[int, int]:
+        """Newton iterations of the implicit steps: the total and the most in
+        one step; zero for the explicit integrators, and for the results of
+        versions before 0.3.0, which do not record them."""
+        newton = self.metadata.get("newton", {})
+        return int(newton.get("iterations", 0)), int(newton.get("largest", 0))
+
+    @property
     def riemann(self) -> dict | None:
         """Wave structure of the exact solution of a Riemann problem, or None."""
         return self.metadata["exact_solution"].get("riemann")

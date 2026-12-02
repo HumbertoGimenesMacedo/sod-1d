@@ -22,11 +22,13 @@ import numpy as np
 from . import __version__
 from .figures import (
     compared_convergence,
+    compared_profiles,
     compared_work_precision,
     conservation_history,
     contact_width,
     convergence,
     profiles,
+    time_convergence,
     work_precision,
     xt_diagram,
     zoom,
@@ -125,6 +127,9 @@ class Resolutions:
     profile_cells: int
     reference_cells: int
     leblanc: tuple[int, ...]
+    implicit_cells: int
+    implicit_steps: tuple[int, ...]
+    implicit_reference_steps: int
 
 
 #: The studies of docs/verification, and a quick version for the tests.
@@ -137,8 +142,13 @@ FULL = Resolutions(
     800,
     12800,
     (450, 900, 1800, 3600),
+    100,
+    (10, 20, 40, 80, 160),
+    4000,
 )
-QUICK = Resolutions((50, 100, 200), (25, 50, 100), 200, 8, 20, 200, 800, (225, 450))
+QUICK = Resolutions(
+    (50, 100, 200), (25, 50, 100), 200, 8, 20, 200, 800, (225, 450), 50, (10, 20, 40), 1000
+)
 
 #: The numerical fluxes, by their names in the input: those that smear the
 #: contacts and those that resolve a stationary contact exactly.
@@ -165,6 +175,20 @@ FIRST_ORDER = (
     "scheme.reconstruction=constant",
     "scheme.flux=hllc",
     "time.integrator=forward_euler",
+)
+
+#: The schemes of the studies of the theta-method, solved by Newton's
+#: method: first order with the Rusanov flux, whose Jacobian is analytic, and
+#: MUSCL with the HLLC flux, whose Jacobian is computed by differences.
+IMPLICIT_FIRST = (
+    "scheme.reconstruction=constant",
+    "scheme.flux=rusanov",
+    "time.integrator=theta",
+)
+IMPLICIT_SECOND = (
+    "scheme.reconstruction=muscl",
+    "scheme.flux=hllc",
+    "time.integrator=theta",
 )
 
 
@@ -474,6 +498,7 @@ def regenerate(
         table,
         language,
     )
+    sections += _implicit_studies(solver, work, res, sod, figure, table, language)
 
     if "report" in kinds:
         written.append(_write_readme(output, sections, quick))
@@ -1182,6 +1207,479 @@ def _second_order_studies(
         )
     )
     return sections
+
+
+def _implicit_studies(
+    solver: Solver,
+    work: Path,
+    res: Resolutions,
+    explicit_sod: Sequence[Run],
+    figure: Callable,
+    table: Callable,
+    language: str,
+) -> list[Section]:
+    """The theta-method solved by Newton's method: its order in time on the
+    density wave, backward Euler at large CFL numbers on Sod's problem, the
+    trapezoidal rule against backward Euler with MUSCL, and the cost against
+    the explicit integrators. ``explicit_sod`` are the runs of Sod's problem
+    with the Rusanov flux and forward Euler (CFL 0.8) on the meshes of the
+    studies."""
+    text = Style(language=language).text
+    pt = language == "pt"
+    sections: list[Section] = []
+    sod_case = text("sod")
+    theta_names = {1.0: "1", 0.5: "1/2"}
+
+    def run(case: str, name: str, n: int, *overrides: str, **options) -> Run:
+        return solver.run(case, work / name, f"mesh.n_cells={n}", *overrides, **options)
+
+    # The order in time on the density wave, against SSP-RK3 with small steps
+    # on the same mesh, so that only the error in time remains.
+    n_wave = res.implicit_cells
+    t_wave = 0.25
+    m_steps = list(res.implicit_steps)
+    steps = [t_wave / m for m in m_steps]
+    schemes = {"first": IMPLICIT_FIRST, "second": IMPLICIT_SECOND}
+    distances: dict[tuple[str, float], list[float]] = {}
+    largest_cfl: list[float] = []
+    for key, scheme in schemes.items():
+        reference = run(
+            "density_wave.nml",
+            f"implicit_wave_{key}_reference",
+            n_wave,
+            *scheme,
+            "time.integrator=ssp_rk3",
+            f"time.t_final={t_wave}",
+            f"time.dt={t_wave / res.implicit_reference_steps!r}",
+            exact=False,
+        ).solution()
+        for theta in (1.0, 0.5):
+            runs = [
+                run(
+                    "density_wave.nml",
+                    f"implicit_wave_{key}_{theta}_{m}",
+                    n_wave,
+                    *scheme,
+                    f"time.theta={theta}",
+                    f"time.t_final={t_wave}",
+                    f"time.dt={dt!r}",
+                    exact=False,
+                )
+                for m, dt in zip(m_steps, steps, strict=True)
+            ]
+            distances[key, theta] = [_distance(r, reference) for r in runs]
+            if not largest_cfl:
+                largest_cfl = [float(r.metadata["largest_cfl"]) for r in runs]
+    orders = {k: observed_orders(m_steps, d) for k, d in distances.items()}
+    figure(
+        "implicit_time_order",
+        lambda s: time_convergence(
+            [
+                (
+                    s.text(f"implicit_{key}_order"),
+                    [
+                        (steps, distances[key, theta], s.text("theta", theta=theta_names[theta]))
+                        for theta in (1.0, 0.5)
+                    ],
+                )
+                for key in schemes
+            ],
+            s,
+        ),
+        lambda s: s.text("title_time_order", case=s.text("density_wave")),
+    )
+    order_word = "ordem" if pt else "order"
+    time_tables = []
+    for key in schemes:
+        time_table = Table(
+            [
+                Column(r"$\Delta t$", "Δt", "sci"),
+                Column("CFL", "CFL", "fixed2"),
+                Column(r"$\|d_\rho\|_1$, $\theta = 1$", "‖d_ρ‖₁, θ = 1", "sci"),
+                Column(order_word, order_word, "fixed2"),
+                Column(r"$\|d_\rho\|_1$, $\theta = 1/2$", "‖d_ρ‖₁, θ = 1/2", "sci"),
+                Column(order_word, order_word, "fixed2"),
+            ],
+            decimal_comma=pt,
+        )
+        for k, dt in enumerate(steps):
+            time_table.add_row(
+                [
+                    dt,
+                    largest_cfl[k],
+                    distances[key, 1.0][k],
+                    None if k == 0 else orders[key, 1.0][k - 1],
+                    distances[key, 0.5][k],
+                    None if k == 0 else orders[key, 0.5][k - 1],
+                ]
+            )
+        time_tables.append(table(f"implicit_time_order_{key}", time_table))
+    sections.append(
+        Section(
+            "Order in time of the θ-method",
+            "The θ-method, Q^(n+1) = Q^n + Δt [θ L(Q^(n+1)) + (1 - θ) L(Q^n)], "
+            "solved by Newton's method to the scaled residual 1e-10: backward Euler for "
+            "θ = 1 and the trapezoidal rule for θ = 1/2. The density wave on "
+            f"{n_wave} cells to t = {t_wave:g} with {m_steps[0]} to {m_steps[-1]} prescribed "
+            f"steps (largest CFL numbers {largest_cfl[0]:.1f} to {largest_cfl[-1]:.2f}), at "
+            "first order with the Rusanov flux and the analytic Jacobian and with MUSCL, the "
+            "HLLC flux and the Jacobian by differences. The distance in L1 of the density to "
+            f"SSP-RK3 with {res.implicit_reference_steps} steps on the same mesh leaves only "
+            "the error in time. With the most steps the observed orders are "
+            f"{orders['first', 1.0][-1]:.2f} and {orders['second', 1.0][-1]:.2f} for backward "
+            f"Euler and {orders['first', 0.5][-1]:.2f} and {orders['second', 0.5][-1]:.2f} for "
+            "the trapezoidal rule, which is "
+            f"{distances['first', 1.0][-1] / distances['first', 0.5][-1]:.0f} times more "
+            "accurate there at first order. Both stay stable at the CFL number "
+            f"{largest_cfl[0]:.1f}, above the limits of the explicit integrators (1 at first "
+            "order and 0.5 with MUSCL).",
+            ["implicit_time_order"],
+            time_tables,
+        )
+    )
+
+    # Sod's problem with backward Euler at large CFL numbers.
+    middle = len(explicit_sod) // 2
+    explicit = explicit_sod[middle]
+    n_sod = explicit.n_cells
+    cfls = (1, 2, 5, 10, 20)
+    large = {
+        cfl: run("sod.nml", f"implicit_sod_{cfl}", n_sod, *IMPLICIT_FIRST, f"time.cfl={cfl}")
+        for cfl in cfls
+    }
+    t_final = explicit.snapshot().time
+    shown = (1, 5, 20)
+    figure(
+        "implicit_sod_profiles",
+        lambda s: profiles(
+            [(large[c].solution(), s.text("backward_euler_cfl", cfl=c)) for c in shown],
+            explicit.exact(),
+            s,
+            legend="below",
+        ),
+        lambda s: (
+            s.text("title_large_steps", case=sod_case, t=s.number(t_final))
+            + ", "
+            + s.text("cells", n=n_sod)
+        ),
+    )
+    steps_table = _implicit_table(
+        [(("Euler explícito, CFL 0,8" if pt else "forward Euler, CFL 0.8"), explicit)]
+        + [
+            ((f"Euler implícito, CFL {c}" if pt else f"backward Euler, CFL {c}"), large[c])
+            for c in cfls
+        ],
+        language,
+    )
+    defect = max(
+        abs(d) for r in large.values() for snap in r.snapshots for d in snap.conservation["defect"]
+    )
+    per_step = [large[c].newton_iterations[0] / large[c].steps for c in cfls]
+    most = max(large[c].newton_iterations[1] for c in cfls)
+    halved = sum(large[c].metadata["halvings"] for c in cfls)
+    monotone = all(_monotone(large[c].solution().rho) for c in cfls)
+    sections.append(
+        Section(
+            "Backward Euler at large steps",
+            f"Sod's problem on {n_sod} cells to t = {t_final:g} by backward Euler with the "
+            f"Rusanov flux and the analytic Jacobian at the CFL numbers {cfls[0]} to "
+            f"{cfls[-1]}, and by forward Euler at CFL 0.8. Every run "
+            + ("ends without halved steps" if halved == 0 else f"ends, with {halved} halved steps")
+            + f", with positive density and pressure and a conservation defect below "
+            f"{defect:.1e}: the step in conservation form, Q^(n+1) = Q* - R(Q*), keeps the "
+            "conservation at rounding whatever the Newton residual. Newton's method takes "
+            f"{min(per_step):.1f} to {max(per_step):.1f} iterations per step on average and at "
+            f"most {most}. The large steps cost accuracy: the error of the density grows from "
+            f"{large[cfls[0]].error('rho'):.2e} at CFL {cfls[0]} to "
+            f"{large[cfls[-1]].error('rho'):.2e} at CFL {cfls[-1]} (forward Euler: "
+            f"{explicit.error('rho'):.2e}), since the waves move {cfls[-1]} cells per step "
+            "and the first-order error in time adds to the error in space; the figure shows "
+            "the rarefaction and the shock smeared further as the CFL number grows"
+            + (", with the density monotone at every CFL number." if monotone else "."),
+            ["implicit_sod_profiles"],
+            [table("implicit_sod_steps", steps_table)],
+        )
+    )
+
+    # The trapezoidal rule and backward Euler with MUSCL at large steps.
+    theta_cfls = (2, 5, 10)
+    pair = {
+        (cfl, theta): run(
+            "sod.nml",
+            f"implicit_sod_muscl_{theta}_{cfl}",
+            n_sod,
+            *IMPLICIT_SECOND,
+            f"time.theta={theta}",
+            f"time.cfl={cfl}",
+            exact=cfl == theta_cfls[0] and theta == 1.0,
+        )
+        for cfl in theta_cfls
+        for theta in (1.0, 0.5)
+    }
+    exact = pair[theta_cfls[0], 1.0].exact()
+    figure(
+        "implicit_theta_profiles",
+        lambda s: compared_profiles(
+            [
+                (
+                    s.text("cfl", cfl=c),
+                    [
+                        (pair[c, theta].solution(), s.text("theta", theta=theta_names[theta]))
+                        for theta in (1.0, 0.5)
+                    ],
+                )
+                for c in theta_cfls
+            ],
+            exact,
+            s,
+        ),
+        lambda s: (
+            s.text("title_theta_profiles", case=sod_case, t=s.number(t_final))
+            + ", "
+            + s.text("cells", n=n_sod)
+        ),
+    )
+    exact_variation = _total_variation(exact.rho)
+    theta_table = _implicit_table(
+        [
+            (
+                (
+                    f"$\\theta = {theta_names[theta]}$, CFL {c}",
+                    f"θ = {theta_names[theta]}, CFL {c}",
+                ),
+                pair[c, theta],
+            )
+            for c in theta_cfls
+            for theta in (1.0, 0.5)
+        ],
+        language,
+        variation=True,
+    )
+    excess = {
+        key: _total_variation(r.solution().rho) / exact_variation - 1.0 for key, r in pair.items()
+    }
+    theta_iterations = [r.newton_iterations[0] / r.steps for r in pair.values()]
+    theta_halvings = {c: pair[c, 0.5].metadata["halvings"] for c in theta_cfls}
+    halved_at = [c for c in theta_cfls if theta_halvings[c] > 0]
+    halving_text = (
+        "The trapezoidal rule halved its step "
+        + " and ".join(
+            f"{theta_halvings[c]} time{'s' if theta_halvings[c] > 1 else ''} at CFL {c}"
+            for c in halved_at
+        )
+        + ", where Newton's method failed or a cell lost positivity. "
+        if halved_at
+        else ""
+    )
+    sections.append(
+        Section(
+            "The trapezoidal rule against backward Euler",
+            f"Sod's problem on {n_sod} cells with MUSCL, the HLLC flux and the Jacobian by "
+            f"differences, by backward Euler (θ = 1) and by the trapezoidal rule "
+            f"(θ = 1/2) at the CFL numbers {theta_cfls[0]} to {theta_cfls[-1]}. Both are "
+            "A-stable, but only backward Euler is L-stable: the amplification factor of the "
+            "trapezoidal rule tends to -1 for the stiff modes, which at large CFL numbers are "
+            "the short waves of the discontinuities, so it does not damp them, and they "
+            "oscillate behind the shock and at the contact. At CFL "
+            f"{theta_cfls[0]} the trapezoidal rule is the more accurate (error of the density "
+            f"{pair[theta_cfls[0], 0.5].error('rho'):.2e} against "
+            f"{pair[theta_cfls[0], 1.0].error('rho'):.2e}) with a total variation of the "
+            f"density {100 * excess[theta_cfls[0], 0.5]:.1f} % above the exact one; at CFL "
+            f"{theta_cfls[-1]} the excess is {100 * excess[theta_cfls[-1], 0.5]:.0f} %, while "
+            "that of backward Euler stays below "
+            f"{100 * max(excess[c, 1.0] for c in theta_cfls):.1f} % (the total variation of a "
+            f"monotone profile is the jump of the density, {exact_variation:.3f}) and the "
+            "waves are smeared instead. "
+            + halving_text
+            + "The table also gives the Newton iterations: the Jacobian by differences keeps "
+            f"them at {min(theta_iterations):.1f} to {max(theta_iterations):.1f} per step on "
+            "average.",
+            ["implicit_theta_profiles"],
+            [table("implicit_theta_sod", theta_table)],
+        )
+    )
+
+    # The cost: explicit and implicit integrators on the meshes of Sod's
+    # problem.
+    n_list = [r.n_cells for r in explicit_sod]
+    implicit_first = [
+        run("sod.nml", f"implicit_sod_first_{n}", n, *IMPLICIT_FIRST, "time.cfl=5", exact=False)
+        for n in n_list
+    ]
+    explicit_second = [
+        run("sod.nml", f"implicit_sod_explicit_second_{n}", n, *SECOND_ORDER, exact=False)
+        for n in n_list
+    ]
+    implicit_second = [
+        run(
+            "sod.nml",
+            f"implicit_sod_second_{n}",
+            n,
+            *IMPLICIT_SECOND,
+            "time.theta=0.5",
+            "time.cfl=2",
+            exact=False,
+        )
+        for n in n_list
+    ]
+
+    def errors_of(runs: Sequence[Run]) -> list[float]:
+        return [r.error("rho") for r in runs]
+
+    figure(
+        "implicit_work_precision",
+        lambda s: compared_work_precision(
+            [
+                (
+                    s.text("first_order_rusanov"),
+                    [
+                        (
+                            [r.cpu_seconds for r in explicit_sod],
+                            errors_of(explicit_sod),
+                            s.text("explicit_first_order"),
+                        ),
+                        (
+                            [r.cpu_seconds for r in implicit_first],
+                            errors_of(implicit_first),
+                            s.text("implicit_backward_euler"),
+                        ),
+                    ],
+                ),
+                (
+                    s.text("second_order_hllc"),
+                    [
+                        (
+                            [r.cpu_seconds for r in explicit_second],
+                            errors_of(explicit_second),
+                            s.text("explicit_second_order"),
+                        ),
+                        (
+                            [r.cpu_seconds for r in implicit_second],
+                            errors_of(implicit_second),
+                            s.text("implicit_trapezoidal"),
+                        ),
+                    ],
+                ),
+            ],
+            s,
+            legend_columns=1,
+        ),
+        lambda s: s.text("title_implicit_cost", case=sod_case),
+    )
+
+    def per_step(runs: Sequence[Run]) -> float:
+        return runs[-1].cpu_seconds / runs[-1].steps
+
+    def sooner(explicit: Sequence[Run], implicit: Sequence[Run]) -> bool:
+        """Whether, for every implicit run, an explicit run is at least as
+        accurate in less processor time."""
+        return all(
+            any(
+                e.error("rho") <= i.error("rho") and e.cpu_seconds < i.cpu_seconds for e in explicit
+            )
+            for i in implicit
+        )
+
+    first_sooner = sooner(explicit_sod, implicit_first)
+    second_sooner = sooner(explicit_second, implicit_second)
+    first_ratio = per_step(implicit_first) / per_step(explicit_sod)
+    second_ratio = per_step(implicit_second) / per_step(explicit_second)
+    first_iterations = implicit_first[-1].newton_iterations[0] / implicit_first[-1].steps
+    second_iterations = implicit_second[-1].newton_iterations[0] / implicit_second[-1].steps
+    sections.append(
+        Section(
+            "Cost of the implicit steps",
+            f"Sod's problem on {n_list[0]} to {n_list[-1]} cells: the error of the density "
+            "against the processor time of forward Euler (CFL 0.8) and backward Euler (CFL 5) "
+            "at first order with the Rusanov flux, and of SSP-RK3 (CFL 0.45) and the "
+            "trapezoidal rule (CFL 2) with MUSCL and the HLLC flux. On "
+            f"{n_list[-1]} cells an implicit step costs {first_ratio:.0f} times a step of "
+            f"forward Euler at first order ({first_iterations:.1f} Newton iterations per step, "
+            "each with a Jacobian, a block-tridiagonal factorization and a residual) and "
+            f"{second_ratio:.0f} times a step of SSP-RK3 with MUSCL ({second_iterations:.1f} "
+            "iterations, each with 12 evaluations of the fluxes for the Jacobian and a "
+            "block-pentadiagonal factorization). "
+            + (
+                "The larger steps do not make up for it on this problem, whose waves the "
+                "steps must follow: at either order the explicit integrator reaches every "
+                "error of the implicit one in less time. "
+                if first_sooner and second_sooner
+                else "The larger steps make up for it only in part on this problem, whose "
+                "waves the steps must follow. "
+            )
+            + "The implicit steps pay where the explicit step is limited by stiffness that "
+            "the accuracy does not need, such as small cells, slow flows or the approach to "
+            "a steady state.",
+            ["implicit_work_precision"],
+            [],
+        )
+    )
+    return sections
+
+
+def _distance(run: Run, reference: Solution, variable: str = "rho") -> float:
+    """Distance in L1 of a variable at the end of a run to a solution on the
+    same mesh."""
+    return float(np.sum(run.widths() * np.abs(run.solution()[variable] - reference[variable])))
+
+
+def _monotone(values: np.ndarray) -> bool:
+    """Whether cell values never change the direction in which they vary."""
+    signs = np.sign(np.diff(values))
+    signs = signs[signs != 0]
+    return bool(np.all(signs == signs[0])) if signs.size else True
+
+
+def _total_variation(values: np.ndarray) -> float:
+    """Total variation sum |v_(j+1) - v_j| of cell values."""
+    return float(np.sum(np.abs(np.diff(values))))
+
+
+def _implicit_table(
+    rows: Sequence[tuple[str | tuple[str, str], Run]], language: str, variation: bool = False
+) -> Table:
+    """Steps, Newton iterations, halvings, errors and processor time of runs,
+    one row each, under their names; with ``variation`` the total variation
+    of the density instead of the errors of velocity and pressure."""
+    pt = language == "pt"
+    columns = [
+        Column("integrador" if pt else "integrator", "integrador" if pt else "integrator", "text"),
+        Column("passos" if pt else "steps", "passos" if pt else "steps", "int"),
+        Column(
+            "Newton por passo" if pt else "Newton per step",
+            "Newton por passo" if pt else "Newton per step",
+            "fixed2",
+        ),
+        Column("máximo" if pt else "most", "máximo" if pt else "most", "int"),
+        Column("reduções" if pt else "halvings", "reduções" if pt else "halvings", "int"),
+        Column(r"$\|e_\rho\|_1$", "‖e_ρ‖₁", "sci"),
+    ]
+    if variation:
+        columns.append(Column(r"$TV(\rho)$", "TV(ρ)", "fixed3"))
+    else:
+        columns += [
+            Column(r"$\|e_u\|_1$", "‖e_u‖₁", "sci"),
+            Column(r"$\|e_p\|_1$", "‖e_p‖₁", "sci"),
+        ]
+    columns.append(Column("CPU (s)", "CPU (s)", "sci"))
+    table = Table(columns, decimal_comma=pt)
+    for name, r in rows:
+        total, most = r.newton_iterations
+        values: list = [
+            name,
+            r.steps,
+            total / r.steps if total > 0 else None,
+            most if total > 0 else None,
+            r.metadata["halvings"],
+            r.error("rho"),
+        ]
+        if variation:
+            values.append(_total_variation(r.solution().rho))
+        else:
+            values += [r.error("u"), r.error("p")]
+        values.append(r.cpu_seconds)
+        table.add_row(values)
+    return table
 
 
 def _positivity_section(

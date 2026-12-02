@@ -1,6 +1,7 @@
 """Figures of the results: profiles against the exact solution, zooms on the
-discontinuities, convergence, x-t diagrams, conservation histories, growth of
-the contact width and work-precision diagrams, alone or compared in panels.
+discontinuities, convergence in space and in time, x-t diagrams,
+conservation histories, growth of the contact width and work-precision
+diagrams, alone or compared in panels.
 
 Each function returns a matplotlib figure drawn in a ``Style``; ``style.save``
 writes it, with the title of a report. Few curves share a panel: the exact
@@ -255,11 +256,15 @@ def convergence(
     return figure
 
 
-def _compared_panels(style: Style, groups, xlabel: str, ylabel: str):
+def _compared_panels(
+    style: Style, groups, xlabel: str, ylabel: str, decorate=None, legend_columns: int = 2
+):
     """One subfigure per (title, series) group, side by side for two columns
     and stacked for one, each with its panel and, below the panel, its own
-    legend, which can hide no data; the panels share their axes. Returns the
-    figure and the axes, with the series drawn."""
+    legend in ``legend_columns`` columns, which can hide no data; the panels
+    share their axes. ``decorate(ax, series)``, if given, draws more lines in
+    each panel before its legend. Returns the figure and the axes, with the
+    series drawn."""
     two = style.columns == 2
     n = len(groups)
     figure = plt.figure(
@@ -273,13 +278,15 @@ def _compared_panels(style: Style, groups, xlabel: str, ylabel: str):
             ax.sharex(axes[0])
             ax.sharey(axes[0])
         _error_lines(ax, series)
+        if decorate is not None:
+            decorate(ax, series)
         ax.set_title(title)
         ax.set_xlabel(xlabel)
         if axes and two:
             ax.tick_params(labelleft=False)
         else:
             ax.set_ylabel(ylabel)
-        subfigure.legend(loc="outside lower center", ncol=2)
+        subfigure.legend(loc="outside lower center", ncol=legend_columns)
         axes.append(ax)
     return figure, axes
 
@@ -297,6 +304,90 @@ def compared_convergence(
         )
         _fixed_ticks(axes[0].xaxis, np.asarray(groups[0][1][0][0], dtype=float), style)
         _log_ticks(axes[0].yaxis, _all_errors(groups), style)
+    return figure
+
+
+def time_convergence(
+    groups: Sequence[tuple[str, Sequence[tuple[Sequence[float], Sequence[float], str]]]],
+    style: Style,
+    slopes: Sequence[float] = (1.0, 2.0),
+) -> plt.Figure:
+    """Distances of the density to a reference solution against the time
+    step, for groups of (steps, distances, label) series, one panel per
+    (title, series) on the same axes; each reference line of the given slopes
+    runs below the series whose fitted slope is the nearest."""
+    errors = _all_errors(groups)
+    steps = np.asarray(groups[0][1][0][0], dtype=float)
+
+    def references(ax, series) -> None:
+        fitted = [fitted_exponent(x, e) for x, e, _ in series]
+        for j, order in enumerate(slopes):
+            nearest = min(range(len(series)), key=lambda i: abs(fitted[i] - order))
+            x, e, _ = series[nearest]
+            x = np.asarray(x, dtype=float)
+            e = np.asarray(e, dtype=float)
+            first = int(np.argmin(x))
+            ax.loglog(
+                x,
+                0.4 * e[first] * (x / x[first]) ** order,
+                ls=(0, (4, 2)) if j == 0 else (0, (1, 1.5)),
+                color=REFERENCE_COLOR,
+                lw=0.8,
+                label=style.text("slope", order=_slope_text(style, order)),
+            )
+
+    with style_context(style):
+        figure, axes = _compared_panels(
+            style,
+            groups,
+            style.text("time_step"),
+            style.text("l1_distance_rho"),
+            decorate=references,
+        )
+        _log_ticks(axes[0].xaxis, steps, style)
+        _log_ticks(axes[0].yaxis, errors, style)
+    return figure
+
+
+def compared_profiles(
+    groups: Sequence[tuple[str, Sequence[tuple[Solution, str]]]],
+    exact: Solution | None,
+    style: Style,
+    variable: str = "rho",
+) -> plt.Figure:
+    """One variable in panels on the same axes, one per (title, series)
+    group, each with the exact solution and the computed solutions as lines;
+    one legend below the panels, since the series of every panel have the
+    same labels."""
+    with style_context(style):
+        figure, axes = _panels(style, len(groups), height=2.5, share=True)
+        for ax, (title, series) in zip(axes, groups, strict=True):
+            if exact is not None:
+                ax.plot(
+                    exact.x, exact[variable], color=EXACT_COLOR, lw=0.9, label=style.text("exact")
+                )
+            for i, (solution, label) in enumerate(series):
+                ax.plot(
+                    solution.x,
+                    solution[variable],
+                    color=SERIES_COLORS[i % len(SERIES_COLORS)],
+                    lw=0.9,
+                    label=label,
+                )
+            ax.set_title(title)
+            ax.set_xlim(*_domain(series[0][0]))
+            ax.margins(y=0.08)
+            decimal_ticks(ax.xaxis, style)
+            decimal_ticks(ax.yaxis, style)
+        for k, ax in enumerate(axes):
+            if style.columns == 2 or k == len(axes) - 1:
+                ax.set_xlabel(style.text("x"))
+            if style.columns == 1 or k == 0:
+                ax.set_ylabel(style.text(variable))
+            else:
+                ax.tick_params(labelleft=False)
+        handles, labels = axes[0].get_legend_handles_labels()
+        figure.legend(handles, labels, loc="outside lower center", ncol=len(labels))
     return figure
 
 
@@ -438,13 +529,19 @@ def work_precision(
 def compared_work_precision(
     groups: Sequence[tuple[str, Sequence[tuple[Sequence[float], Sequence[float], str]]]],
     style: Style,
+    legend_columns: int = 2,
 ) -> plt.Figure:
     """Error of the density against processor time for groups of (seconds,
     errors, label) series, one panel per (title, series), on the same axes;
-    the points run from the coarsest mesh, at the upper left, to the finest."""
+    the points run from the coarsest mesh, at the upper left, to the finest.
+    Long labels need a legend of one column."""
     with style_context(style):
         figure, axes = _compared_panels(
-            style, groups, style.text("cpu_time"), style.text("l1_error_rho")
+            style,
+            groups,
+            style.text("cpu_time"),
+            style.text("l1_error_rho"),
+            legend_columns=legend_columns,
         )
         seconds = np.concatenate(
             [np.asarray(x, dtype=float) for _, series in groups for x, _, _ in series]

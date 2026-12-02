@@ -102,6 +102,32 @@ def test_compared_panels(sod_run, style, tmp_path):
     written(figure, tmp_path / "c", style)
 
 
+def test_time_convergence_and_compared_profiles(sod_run, style, tmp_path):
+    steps = 0.25 / np.array([10, 20, 40, 80])
+    groups = [
+        ("first", [(steps, 2.0 * steps, "A"), (steps, 3.0 * steps**2, "B")]),
+        ("second", [(steps, 1.5 * steps, "C"), (steps, 2.0 * steps**2, "D")]),
+    ]
+    for columns in (1, 2):
+        panel_style = style.with_columns(columns)
+        figure = figures.time_convergence(groups, panel_style)
+        # Each panel has its two series and the two reference slopes.
+        assert all(len(ax.get_lines()) == 4 for ax in figure.axes)
+        written(figure, tmp_path / f"a{columns}", panel_style)
+    run = read_run(sod_run)
+    figure = figures.compared_profiles(
+        [
+            ("CFL 2", [(run.solution(), "a"), (run.solution(0), "b")]),
+            ("CFL 5", [(run.solution(), "a")]),
+        ],
+        run.exact(),
+        style,
+    )
+    assert len(figure.axes) == 2 and len(figure.legends) == 1
+    assert len(figure.axes[0].get_lines()) == 3
+    written(figure, tmp_path / "b", style)
+
+
 def test_xt_and_conservation(sod_run, style, tmp_path):
     run = read_run(sod_run)
     written(figures.xt_diagram(run, style), tmp_path / "a", style)
