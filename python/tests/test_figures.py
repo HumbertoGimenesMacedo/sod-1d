@@ -61,6 +61,35 @@ def test_convergence_and_cost(style, tmp_path):
     written(figures.contact_width(t, 30 * np.sqrt(t), style), tmp_path / "c", style)
 
 
+def test_compared_panels(sod_run, style, tmp_path):
+    n = np.array([100, 200, 400, 800])
+    groups = [
+        ("first", [(n, 0.3 * n**-0.6, "A"), (n, 0.2 * n**-0.6, "B")]),
+        ("second", [(n, 0.1 * n**-0.6, "C"), (n, 0.15 * n**-0.7, "D")]),
+    ]
+    for columns in (1, 2):
+        panel_style = style.with_columns(columns)
+        written(
+            figures.compared_convergence(groups, panel_style), tmp_path / f"a{columns}", panel_style
+        )
+        costs = [(title, [(1e-6 * n**2, e, label) for _, e, label in s]) for title, s in groups]
+        written(
+            figures.compared_work_precision(costs, panel_style),
+            tmp_path / f"b{columns}",
+            panel_style,
+        )
+    run = read_run(sod_run)
+    figure = figures.zoom(
+        [(run.solution(), "a"), (run.solution(0), "b")],
+        run.exact(),
+        [("rho", (0.6, 0.75), "contact"), ("u", (0.6, 0.75), "contact")],
+        style,
+        legend="below",
+    )
+    assert len(figure.legends) == 1 and not figure.axes[0].get_legend()
+    written(figure, tmp_path / "c", style)
+
+
 def test_xt_and_conservation(sod_run, style, tmp_path):
     run = read_run(sod_run)
     written(figures.xt_diagram(run, style), tmp_path / "a", style)

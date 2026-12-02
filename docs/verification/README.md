@@ -30,11 +30,11 @@ The shock and the contact at t = 0.2, from the density: the position by equal ar
 
 | N | shock: position error (cells) | shock: width (cells) | contact: position error (cells) | contact: width (cells) | shock overshoot (u, p) | entropy error | CPU (s) |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 100 | 0.24 | 3.32 | -1.13 | 15.83 | 1.74e-3 | 3.62e-2 | 1.45e-3 |
-| 200 | 0.18 | 3.32 | -1.88 | 24.65 | 1.30e-3 | 2.68e-2 | 2.69e-3 |
-| 400 | 0.16 | 3.46 | -2.56 | 33.59 | 3.43e-4 | 1.86e-2 | 7.00e-3 |
-| 800 | 0.15 | 3.48 | -3.26 | 46.15 | 0 | 1.28e-2 | 2.13e-2 |
-| 1600 | 0.14 | 3.36 | -4.04 | 63.93 | 0 | 9.01e-3 | 7.35e-2 |
+| 100 | 0.24 | 3.32 | -1.13 | 15.83 | 1.74e-3 | 3.62e-2 | 1.43e-3 |
+| 200 | 0.18 | 3.32 | -1.88 | 24.65 | 1.30e-3 | 2.68e-2 | 2.77e-3 |
+| 400 | 0.16 | 3.46 | -2.56 | 33.59 | 3.43e-4 | 1.86e-2 | 7.28e-3 |
+| 800 | 0.15 | 3.48 | -3.26 | 46.15 | 0 | 1.28e-2 | 2.24e-2 |
+| 1600 | 0.14 | 3.36 | -4.04 | 63.93 | 0 | 9.01e-3 | 7.77e-2 |
 
 ## Growth of the contact width
 
@@ -79,3 +79,41 @@ The blast waves of Woodward and Colella and the problem of Shu and Osher on 800 
 ![woodward_colella](woodward_colella.png)
 
 ![shu_osher](shu_osher.png)
+
+## Numerical fluxes on Sod's problem
+
+Sod's problem at t = 0.2 with the eight numerical fluxes on 100 to 1600 cells (forward Euler, CFL 0.8). The left panels hold the fluxes that smear contacts (Rusanov, HLL, Steger–Warming, van Leer), the right ones those that resolve a stationary contact exactly (Godunov, Roe, HLLC, AUSM+), on the same axes. On 1600 cells the L1 error of the density goes from 2.25e-03 (AUSM+) to 4.22e-03 (Rusanov). The contact of Sod's problem moves, so no first-order flux keeps it sharp; there the second group spreads it over 37.1 to 37.3 cells, the first over 37.9 to 63.9. The table gives the errors on the finest mesh, the observed order of the density from 800 to 1600 cells, the widths of the contact and of the shock in cells, and the processor time; the second figure gives the error against the processor time of every run, from the coarsest mesh (upper left) to the finest. The times are those of single runs and vary by some tens of percent from one regeneration to the next.
+
+![fluxes_sod_convergence](fluxes_sod_convergence.png)
+
+![fluxes_sod_work_precision](fluxes_sod_work_precision.png)
+
+| flux | ‖e_ρ‖₁ | ‖e_u‖₁ | ‖e_p‖₁ | order of ρ | contact: width (cells) | shock: width (cells) | CPU (s) |
+|:---|---:|---:|---:|---:|---:|---:|---:|
+| Rusanov | 4.22e-3 | 4.17e-3 | 2.53e-3 | 0.63 | 63.93 | 3.36 | 7.77e-2 |
+| HLL | 2.63e-3 | 2.31e-3 | 1.55e-3 | 0.64 | 42.51 | 2.82 | 1.01e-1 |
+| Steger–Warming | 3.37e-3 | 3.75e-3 | 2.36e-3 | 0.65 | 42.18 | 3.86 | 8.42e-2 |
+| van Leer | 2.61e-3 | 2.49e-3 | 1.71e-3 | 0.64 | 37.93 | 3.47 | 1.13e-1 |
+| Godunov | 2.38e-3 | 2.16e-3 | 1.47e-3 | 0.64 | 37.18 | 2.85 | 2.78e-1 |
+| Roe | 2.40e-3 | 2.22e-3 | 1.49e-3 | 0.64 | 37.07 | 2.87 | 1.02e-1 |
+| HLLC | 2.44e-3 | 2.27e-3 | 1.52e-3 | 0.65 | 37.21 | 2.84 | 2.05e-1 |
+| AUSM+ | 2.25e-3 | 1.89e-3 | 1.27e-3 | 0.63 | 37.30 | 1.80 | 1.13e-1 |
+
+## Toro's tests
+
+Toro's five Riemann problems with every flux, on 100 cells with CFL 0.9 as in his book (cases/toro_1.nml to toro_5.nml): the L1 error of the density at the final time. Test 1 has a sonic point in the rarefaction, test 2 two rarefactions with nearly vacuum between them, tests 3 and 4 strong shocks and test 5 a nearly stationary contact. Failures: the Roe flux stops in test 2 at step 10 (t = 1.67e-03), with a density or a pressure that is not positive even with the step halved 20 times (Einfeldt et al. showed that linearized fluxes such as Roe's cannot keep such states positive). Halved steps: AUSM+ in test 3 (9 times); the other runs halve none. Every flux is at least as accurate as Rusanov's in every test. In test 5 the fluxes that resolve a stationary contact have errors from 0.035 to 0.063, the others from 0.142 to 0.225. The first figure shows the expansion shock that the Roe flux forms at the sonic point of test 1 without the entropy fix, at t = 0.2, and the fix with its default parameter; the second, the contact of test 5 at t = 0.012 with the HLL flux, which smears it, and with HLLC, which keeps it within a few cells. The exact solutions are the cell averages on 2000 cells.
+
+![toro_1_entropy_fix](toro_1_entropy_fix.png)
+
+![toro_5_contact](toro_5_contact.png)
+
+| flux | test 1 | test 2 | test 3 | test 4 | test 5 |
+|:---|---:|---:|---:|---:|---:|
+| Rusanov | 2.86e-2 | 1.71e-2 | 2.36e-1 | 1.31 | 2.25e-1 |
+| HLL | 1.28e-2 | 1.54e-2 | 1.95e-1 | 8.52e-1 | 1.74e-1 |
+| Steger–Warming | 1.81e-2 | 1.64e-2 | 1.99e-1 | 8.72e-1 | 1.83e-1 |
+| van Leer | 1.24e-2 | 1.63e-2 | 1.90e-1 | 7.76e-1 | 1.42e-1 |
+| Godunov | 1.21e-2 | 1.64e-2 | 1.91e-1 | 7.86e-1 | 3.50e-2 |
+| Roe | 1.16e-2 | — | 1.91e-1 | 7.82e-1 | 6.16e-2 |
+| HLLC | 1.26e-2 | 1.57e-2 | 1.91e-1 | 7.85e-1 | 3.78e-2 |
+| AUSM+ | 1.27e-2 | 1.65e-2 | 1.85e-1 | 6.26e-1 | 6.31e-2 |

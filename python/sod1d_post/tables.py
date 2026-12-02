@@ -1,9 +1,10 @@
 """Tables of errors, orders and metrics, in LaTeX (booktabs) and in Markdown.
 
-A ``Table`` holds columns of numbers with their kind of formatting and
-renders them as a LaTeX ``tabular`` with the rules of the booktabs package
-(``\\toprule``, ``\\midrule``, ``\\bottomrule``) or as a Markdown table. Missing
-values (None), such as the order of the coarsest mesh, are written as a dash.
+A ``Table`` holds columns of numbers, or of names, with their kind of
+formatting and renders them as a LaTeX ``tabular`` with the rules of the
+booktabs package (``\\toprule``, ``\\midrule``, ``\\bottomrule``) or as a
+Markdown table. Missing values (None), such as the order of the coarsest mesh,
+are written as a dash.
 """
 
 from __future__ import annotations
@@ -13,12 +14,17 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+#: A value of a table: a number, a name (or a pair of names, in LaTeX and in
+#: Markdown), or None for a dash.
+Value = float | int | str | tuple[str, str] | None
+
 
 @dataclass(frozen=True)
 class Column:
-    """A column: its header in LaTeX and in Markdown, and how its numbers are
+    """A column: its header in LaTeX and in Markdown, and how its values are
     written: ``"int"``, ``"sci"`` (three significant digits with a power of
-    ten), ``"fixed2"`` or ``"fixed3"`` (decimals)."""
+    ten), ``"fixed2"`` or ``"fixed3"`` (decimals), or ``"text"``: a name,
+    aligned to the left, given as one string or as a pair (LaTeX, Markdown)."""
 
     latex: str
     markdown: str
@@ -30,10 +36,10 @@ class Table:
     """Rows of numbers under a list of columns."""
 
     columns: list[Column]
-    rows: list[list[float | int | None]] = field(default_factory=list)
+    rows: list[list[Value]] = field(default_factory=list)
     decimal_comma: bool = False
 
-    def add_row(self, values: Sequence[float | int | None]) -> None:
+    def add_row(self, values: Sequence[Value]) -> None:
         """Appends a row, with one value per column."""
         if len(values) != len(self.columns):
             raise ValueError(f"a row has {len(self.columns)} values, not {len(values)}")
@@ -42,7 +48,7 @@ class Table:
     def latex(self) -> str:
         """The table as a LaTeX tabular with booktabs rules."""
         lines = [
-            r"\begin{tabular}{" + "r" * len(self.columns) + "}",
+            r"\begin{tabular}{" + "".join(_align(c) for c in self.columns) + "}",
             r"\toprule",
             " & ".join(c.latex for c in self.columns) + r" \\",
             r"\midrule",
@@ -60,7 +66,7 @@ class Table:
         """The table in Markdown, with the numbers aligned to the right."""
         lines = [
             "| " + " | ".join(c.markdown for c in self.columns) + " |",
-            "|" + "|".join("---:" for _ in self.columns) + "|",
+            "|" + "|".join(":---" if c.kind == "text" else "---:" for c in self.columns) + "|",
         ]
         for row in self.rows:
             cells = [
@@ -69,6 +75,10 @@ class Table:
             ]
             lines.append("| " + " | ".join(cells) + " |")
         return "\n".join(lines) + "\n"
+
+
+def _align(column: Column) -> str:
+    return "l" if column.kind == "text" else "r"
 
 
 def _split(value: float) -> tuple[str, int]:
@@ -90,6 +100,8 @@ def _fixed(value: float, kind: str) -> str:
 def _latex_value(value, kind: str, comma: bool) -> str:
     if value is None or (isinstance(value, float) and math.isnan(value)):
         return "---"
+    if kind == "text":
+        return value[0] if isinstance(value, tuple) else str(value)
     if kind == "int":
         return f"${int(value)}$"
     if kind == "sci":
@@ -105,6 +117,8 @@ def _latex_value(value, kind: str, comma: bool) -> str:
 def _markdown_value(value, kind: str, comma: bool) -> str:
     if value is None or (isinstance(value, float) and math.isnan(value)):
         return "—"
+    if kind == "text":
+        return value[1] if isinstance(value, tuple) else str(value)
     if kind == "int":
         return str(int(value))
     if kind == "sci":
@@ -132,7 +146,7 @@ def convergence_table(
         columns.append(Column(order_word, order_word, "fixed2"))
     table = Table(columns, decimal_comma=language == "pt")
     for k, n in enumerate(n_cells):
-        row: list[float | int | None] = [n]
+        row: list[Value] = [n]
         for name in errors:
             row.append(errors[name][k])
             row.append(None if k == 0 else orders[name][k - 1])

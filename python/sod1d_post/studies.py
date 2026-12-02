@@ -21,6 +21,8 @@ import numpy as np
 
 from . import __version__
 from .figures import (
+    compared_convergence,
+    compared_work_precision,
     conservation_history,
     contact_width,
     convergence,
@@ -37,8 +39,8 @@ from .metrics import (
     wall_heating,
     wave_windows,
 )
-from .results import VARIABLES, Run, read_run
-from .style import Style, save
+from .results import VARIABLES, Run, Solution, read_run, read_solution
+from .style import FLUX_NAMES, Style, save
 from .tables import Column, Table, convergence_table, write_table
 
 
@@ -54,15 +56,35 @@ class Solver:
     executable: Path
     root: Path
 
-    def run(self, case: str, folder: Path, *overrides: str, exact: bool = True) -> Run:
+    def run(
+        self,
+        case: str,
+        folder: Path,
+        *overrides: str,
+        exact: bool = True,
+        allow_failure: bool = False,
+    ) -> Run:
         """Runs ``cases/<case>`` with the overrides into ``folder`` and, if
-        ``exact``, writes the exact solution there too; returns the run."""
+        ``exact``, writes the exact solution there too; returns the run. A run
+        that fails raises ``SolverError``, unless ``allow_failure``: then its
+        record is returned, without the exact solution."""
         path = str(self.root / "cases" / case)
         target = f"output.folder={folder}"
-        self._call("run", path, *overrides, target, "output.log_every=0")
+        try:
+            self._call("run", path, *overrides, target, "output.log_every=0")
+        except SolverError:
+            if not allow_failure or not (folder / "run.json").exists():
+                raise
+            return read_run(folder)
         if exact:
             self._call("exact", path, *overrides, target)
         return read_run(folder)
+
+    def exact(self, case: str, folder: Path, *overrides: str) -> Solution:
+        """Exact cell averages of ``cases/<case>`` with the overrides at the
+        final time, written to ``folder`` by ``sod1d exact``."""
+        self._call("exact", str(self.root / "cases" / case), *overrides, f"output.folder={folder}")
+        return read_solution(sorted(folder.glob("exact_*.csv"))[-1])
 
     def _call(self, *arguments: str) -> None:
         command = [str(self.executable), *arguments]
@@ -107,6 +129,12 @@ class Resolutions:
 #: The studies of docs/verification, and a quick version for the tests.
 FULL = Resolutions((100, 200, 400, 800, 1600), (50, 100, 200, 400, 800), 1600, 40, 200, 800, 12800)
 QUICK = Resolutions((50, 100, 200), (25, 50, 100), 200, 8, 20, 200, 800)
+
+#: The numerical fluxes, by their names in the input: those that smear the
+#: contacts and those that resolve a stationary contact exactly.
+SMEARING = ("rusanov", "hll", "steger_warming", "van_leer")
+RESOLVING = ("godunov", "roe", "hllc", "ausm_plus")
+FLUXES = SMEARING + RESOLVING
 
 
 @dataclass
@@ -403,9 +431,194 @@ def regenerate(
         )
     )
 
+    sections += _flux_studies(solver, work, res, sod, figure, table, language)
+
     if "report" in kinds:
         written.append(_write_readme(output, sections, quick))
     return written
+
+
+def _flux_studies(
+    solver: Solver,
+    work: Path,
+    res: Resolutions,
+    rusanov: Sequence[Run],
+    figure: Callable,
+    table: Callable,
+    language: str,
+) -> list[Section]:
+    """The numerical fluxes on Sod's problem and on Toro's five tests."""
+    text = Style(language=language).text
+    sod_case = text("sod")
+    runs = {"rusanov": list(rusanov)}
+    for flux in FLUXES:
+        if flux != "rusanov":
+            runs[flux] = [
+                solver.run(
+                    "sod.nml",
+                    work / f"sod_{flux}_{n}",
+                    f"mesh.n_cells={n}",
+                    f"scheme.flux={flux}",
+                    exact=False,
+                )
+                for n in res.sod
+            ]
+    n_sod = list(res.sod)
+
+    def name(flux: str) -> str:
+        return FLUX_NAMES[flux][1]
+
+    def groups(s: Style, x: Callable[[str], Sequence[float]]):
+        return [
+            (s.text(key), [(x(f), [r.error("rho") for r in runs[f]], name(f)) for f in fluxes])
+            for key, fluxes in (("smearing_fluxes", SMEARING), ("resolving_fluxes", RESOLVING))
+        ]
+
+    figure(
+        "fluxes_sod_convergence",
+        lambda s: compared_convergence(groups(s, lambda f: n_sod), s),
+        lambda s: s.text("title_flux_convergence", case=sod_case),
+    )
+    figure(
+        "fluxes_sod_work_precision",
+        lambda s: compared_work_precision(groups(s, lambda f: [r.cpu_seconds for r in runs[f]]), s),
+        lambda s: s.text("title_flux_cost", case=sod_case),
+    )
+    flux_table = _flux_table(runs, language)
+    finest = {f: runs[f][-1].error("rho") for f in FLUXES}
+    widths = {row[0][1]: row[5] for row in flux_table.rows}
+    best, worst = min(finest, key=finest.get), max(finest, key=finest.get)
+    smearing_widths = [widths[name(f)] for f in SMEARING]
+    resolving_widths = [widths[name(f)] for f in RESOLVING]
+    sections = [
+        Section(
+            "Numerical fluxes on Sod's problem",
+            f"Sod's problem at t = {runs['rusanov'][-1].snapshot().time:g} with the eight "
+            f"numerical fluxes on {n_sod[0]} to {n_sod[-1]} cells (forward Euler, CFL 0.8). "
+            "The left panels hold the fluxes that smear contacts (Rusanov, HLL, "
+            "Steger–Warming, van Leer), the right ones those that resolve a stationary "
+            "contact exactly (Godunov, Roe, HLLC, AUSM+), on the same axes. On "
+            f"{n_sod[-1]} cells the L1 error of the density goes from {finest[best]:.2e} "
+            f"({name(best)}) to {finest[worst]:.2e} ({name(worst)}). The contact of Sod's "
+            "problem moves, so no first-order flux keeps it sharp; there the second group "
+            f"spreads it over {_span(resolving_widths)} cells, the first over "
+            f"{_span(smearing_widths)}. The table gives the errors on the finest mesh, the "
+            f"observed order of the density from {n_sod[-2]} to {n_sod[-1]} cells, the widths "
+            "of the contact and of the shock in cells, and the processor time; the second "
+            "figure gives the error against the processor time of every run, from the "
+            "coarsest mesh (upper left) to the finest. The times are those of single runs "
+            "and vary by some tens of percent from one regeneration to the next.",
+            ["fluxes_sod_convergence", "fluxes_sod_work_precision"],
+            [table("fluxes_sod", flux_table)],
+        )
+    ]
+
+    toro = {
+        (k, f): solver.run(
+            f"toro_{k}.nml",
+            work / f"toro_{k}_{f}",
+            f"scheme.flux={f}",
+            exact=False,
+            allow_failure=True,
+        )
+        for k in range(1, 6)
+        for f in FLUXES
+    }
+    failed = [(k, f) for (k, f), r in toro.items() if not r.completed]
+    halved = [
+        (k, f, r.metadata["halvings"])
+        for (k, f), r in toro.items()
+        if r.completed and r.metadata["halvings"] > 0
+    ]
+    worse = [
+        (k, f)
+        for (k, f), r in toro.items()
+        if r.completed and f != "rusanov" and r.error("rho") > toro[k, "rusanov"].error("rho")
+    ]
+    fifth = {f: toro[5, f].error("rho") for f in FLUXES if toro[5, f].completed}
+
+    no_fix = solver.run(
+        "toro_1.nml",
+        work / "toro_1_roe_no_fix",
+        "scheme.flux=roe",
+        "scheme.entropy_fix=0",
+        exact=False,
+    )
+    exact_1 = solver.exact("toro_1.nml", work / "toro_1_exact", "mesh.n_cells=2000")
+    exact_5 = solver.exact("toro_5.nml", work / "toro_5_exact", "mesh.n_cells=2000")
+    fix = toro[1, "roe"].configuration["scheme"]["entropy_fix"]
+    t_1 = toro[1, "roe"].snapshot().time
+    t_5 = toro[5, "hll"].snapshot().time
+    figure(
+        "toro_1_entropy_fix",
+        lambda s: zoom(
+            [
+                (no_fix.solution(), s.text("no_entropy_fix")),
+                (toro[1, "roe"].solution(), s.text("entropy_fix", delta=f"${s.number(fix)}$")),
+            ],
+            exact_1,
+            [
+                ("rho", (0.15, 0.45), s.text("sonic_density")),
+                ("u", (0.15, 0.45), s.text("sonic_velocity")),
+            ],
+            s,
+            legend="below",
+        ),
+        lambda s: s.text("title_entropy_fix", case=s.text("toro_test", k=1)),
+    )
+    figure(
+        "toro_5_contact",
+        lambda s: zoom(
+            [(toro[5, "hll"].solution(), name("hll")), (toro[5, "hllc"].solution(), name("hllc"))],
+            exact_5,
+            [("rho", (0.7, 0.9), s.text("contact_and_shock"))],
+            s,
+        ),
+        lambda s: s.text("title_stationary_contact", case=s.text("toro_test", k=5)),
+    )
+
+    failures = "; ".join(
+        f"the {name(f)} flux stops in test {k} at step {toro[k, f].metadata['steps'] + 1} "
+        f"(t = {toro[k, f].metadata['time']:.2e}), with a density or a pressure that is "
+        "not positive even with the step halved 20 times"
+        for k, f in failed
+    )
+    halvings = ", ".join(f"{name(f)} in test {k} ({h} times)" for k, f, h in halved)
+    resolving_5 = [fifth[f] for f in RESOLVING if f in fifth]
+    smearing_5 = [fifth[f] for f in SMEARING if f in fifth]
+    sections.append(
+        Section(
+            "Toro's tests",
+            "Toro's five Riemann problems with every flux, on 100 cells with CFL 0.9 as in "
+            "his book (cases/toro_1.nml to toro_5.nml): the L1 error of the density at the "
+            "final time. Test 1 has a sonic point in the rarefaction, test 2 two "
+            "rarefactions with nearly vacuum between them, tests 3 and 4 strong shocks and "
+            "test 5 a nearly stationary contact. "
+            + (
+                f"Failures: {failures} (Einfeldt et al. showed that linearized fluxes such as "
+                "Roe's cannot keep such states positive). "
+                if failed
+                else ""
+            )
+            + (f"Halved steps: {halvings}; the other runs halve none. " if halved else "")
+            + (
+                "Every flux is at least as accurate as Rusanov's in every test. "
+                if not worse
+                else ""
+            )
+            + f"In test 5 the fluxes that resolve a stationary contact have errors from "
+            f"{min(resolving_5):.3f} to {max(resolving_5):.3f}, the others from "
+            f"{min(smearing_5):.3f} to {max(smearing_5):.3f}. The first figure shows the "
+            "expansion shock that the Roe flux forms at the sonic point of test 1 without "
+            f"the entropy fix, at t = {t_1:g}, and the fix with its default parameter; the "
+            f"second, the contact of test 5 at t = {t_5:g} with the HLL flux, which smears "
+            "it, and with HLLC, which keeps it within a few cells. The exact solutions are "
+            "the cell averages on 2000 cells.",
+            ["toro_1_entropy_fix", "toro_5_contact"],
+            [table("toro_errors", _toro_table(toro, language))],
+        )
+    )
+    return sections
 
 
 def _sod_metrics(runs: Sequence[Run], language: str) -> Table:
@@ -450,12 +663,7 @@ def _sod_metrics(runs: Sequence[Run], language: str) -> Table:
         windows = wave_windows(positions, (faces[0], faces[-1]))
         star = run.riemann["star"]
         right = run.configuration["initial_condition"]["right"]
-        shock = discontinuity(
-            faces, solution.rho, windows["right_shock"], star["density_right"], right[0]
-        )
-        contact = discontinuity(
-            faces, solution.rho, windows["contact"], star["density_left"], star["density_right"]
-        )
+        shock, contact = _sod_discontinuities(run)
         # Velocity and pressure do not jump at the contact, so only the shock
         # is in their window.
         overshoots = [
@@ -478,6 +686,92 @@ def _sod_metrics(runs: Sequence[Run], language: str) -> Table:
                 entropy_error(solution, exact, run.widths(), run.gamma),
                 run.cpu_seconds,
             ]
+        )
+    return table
+
+
+def _span(values: Sequence[float]) -> str:
+    """The range of ``values`` with one decimal, or one value if the ends agree."""
+    low, high = f"{min(values):.1f}", f"{max(values):.1f}"
+    return low if low == high else f"{low} to {high}"
+
+
+def _sod_discontinuities(run: Run):
+    """Metrics of the right shock and of the contact of a Riemann problem in
+    the density, at the last snapshot."""
+    faces = run.faces()
+    solution = run.solution()
+    windows = wave_windows(run.wave_positions(run.snapshot().time), (faces[0], faces[-1]))
+    star = run.riemann["star"]
+    right = run.configuration["initial_condition"]["right"]
+    shock = discontinuity(
+        faces, solution.rho, windows["right_shock"], star["density_right"], right[0]
+    )
+    contact = discontinuity(
+        faces, solution.rho, windows["contact"], star["density_left"], star["density_right"]
+    )
+    return shock, contact
+
+
+def _flux_table(runs: dict[str, list[Run]], language: str) -> Table:
+    """Errors, observed order of the density, widths of the discontinuities
+    and processor time of each flux on the finest mesh of Sod's problem."""
+    pt = language == "pt"
+    flux_word = "fluxo" if pt else "flux"
+    columns = [
+        Column(flux_word, flux_word, "text"),
+        Column(r"$\|e_\rho\|_1$", "‖e_ρ‖₁", "sci"),
+        Column(r"$\|e_u\|_1$", "‖e_u‖₁", "sci"),
+        Column(r"$\|e_p\|_1$", "‖e_p‖₁", "sci"),
+        Column(
+            r"ordem de $\rho$" if pt else r"order of $\rho$",
+            "ordem de ρ" if pt else "order of ρ",
+            "fixed2",
+        ),
+        Column(
+            r"$w_c$", "contato: largura (células)" if pt else "contact: width (cells)", "fixed2"
+        ),
+        Column(r"$w_s$", "choque: largura (células)" if pt else "shock: width (cells)", "fixed2"),
+        Column("CPU (s)", "CPU (s)", "sci"),
+    ]
+    table = Table(columns, decimal_comma=pt)
+    for flux, series in runs.items():
+        coarse, fine = series[-2], series[-1]
+        order = observed_orders(
+            [coarse.n_cells, fine.n_cells], [coarse.error("rho"), fine.error("rho")]
+        )[0]
+        shock, contact = _sod_discontinuities(fine)
+        table.add_row(
+            [
+                FLUX_NAMES[flux],
+                fine.error("rho"),
+                fine.error("u"),
+                fine.error("p"),
+                order,
+                contact.width_cells,
+                shock.width_cells,
+                fine.cpu_seconds,
+            ]
+        )
+    return table
+
+
+def _toro_table(toro: dict[tuple[int, str], Run], language: str) -> Table:
+    """L1 errors of the density of each flux in Toro's tests; a failed run
+    has a dash."""
+    pt = language == "pt"
+    flux_word = "fluxo" if pt else "flux"
+    test_word = "teste" if pt else "test"
+    tests = sorted({k for k, _ in toro})
+    fluxes = list(dict.fromkeys(f for _, f in toro))
+    columns = [Column(flux_word, flux_word, "text")] + [
+        Column(f"{test_word} {k}", f"{test_word} {k}", "sci") for k in tests
+    ]
+    table = Table(columns, decimal_comma=pt)
+    for flux in fluxes:
+        table.add_row(
+            [FLUX_NAMES[flux]]
+            + [toro[k, flux].error("rho") if toro[k, flux].completed else None for k in tests]
         )
     return table
 

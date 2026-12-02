@@ -65,6 +65,8 @@ take about a minute:
 | Density wave | 50 to 800 cells, one period | convergence in $L^1$ |
 | Closed tube | 400 cells to $t = 2$, 200 snapshots; 100 to 1600 cells at $t = 0.4$ | density in the $x$-$t$ plane, conservation defect, wall heating |
 | Woodward–Colella, Shu–Osher | 800 cells against 12800 cells | density profiles |
+| Numerical fluxes on Sod's problem | the eight fluxes, 100 to 1600 cells | convergence in $L^1$ and error against processor time, in two panels of four fluxes; errors, orders, widths of the discontinuities and processor time on the finest mesh |
+| Toro's tests | the eight fluxes, 100 cells, CFL 0.9 | $L^1$ errors of the density (a dash for a run that stops); Roe's flux with and without the entropy fix in test 1; HLL and HLLC at the contact of test 5 |
 
 `--quick` runs the same studies on coarse meshes, for the tests.
 

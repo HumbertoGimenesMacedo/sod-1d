@@ -1,10 +1,10 @@
 """Figures of the results: profiles against the exact solution, zooms on the
 discontinuities, convergence, x-t diagrams, conservation histories, growth of
-the contact width and work-precision diagrams.
+the contact width and work-precision diagrams, alone or compared in panels.
 
 Each function returns a matplotlib figure drawn in a ``Style``; ``style.save``
 writes it, with the title of a report. Few curves share a panel: the exact
-solution and the computed ones, or one curve per mesh.
+solution and the computed ones, one curve per mesh, or at most four series.
 """
 
 from __future__ import annotations
@@ -30,15 +30,17 @@ from .style import (
 )
 
 
-def _panels(style: Style, n: int, height: float = 2.1):
+def _panels(style: Style, n: int, height: float = 2.1, share: bool = False):
     """n panels side by side for two columns, stacked for one column; a single
-    panel two columns wide is taller."""
+    panel two columns wide is taller. With ``share`` the panels have the same
+    axes, and only the outer ones are labelled."""
     if n == 1 and style.columns == 2:
         height = max(height, 2.8)
     if style.columns == 2 or n == 1:
-        figure, axes = plt.subplots(1, n, figsize=(style.width, height), squeeze=False)
+        shape, size = (1, n), (style.width, height)
     else:
-        figure, axes = plt.subplots(n, 1, figsize=(style.width, 0.8 * height * n), squeeze=False)
+        shape, size = (n, 1), (style.width, 0.8 * height * n)
+    figure, axes = plt.subplots(*shape, figsize=size, squeeze=False, sharex=share, sharey=share)
     figure.set_layout_engine("constrained")
     return figure, list(axes.ravel())
 
@@ -66,6 +68,17 @@ def _plain_log_ticks(axis, values: Sequence[float], style: Style) -> None:
     while len(ticks) > 6:
         ticks = ticks[::2]
     _fixed_ticks(axis, ticks, style)
+
+
+def _log_ticks(axis, values: Sequence[float], style: Style) -> None:
+    """Ticks of a logarithmic axis: the powers of ten if the range of
+    ``values`` holds two of them, otherwise round values without powers of
+    ten; the minor ticks are not labelled."""
+    low, high = float(np.min(values)), float(np.max(values))
+    if math.floor(math.log10(high)) - math.ceil(math.log10(low)) >= 1:
+        axis.set_minor_formatter(NullFormatter())
+    else:
+        _plain_log_ticks(axis, (low, high), style)
 
 
 def _fixed_ticks(axis, ticks: Sequence[float], style: Style) -> None:
@@ -135,11 +148,14 @@ def zoom(
     exact: Solution | None,
     windows: Sequence[tuple[str, tuple[float, float], str]],
     style: Style,
+    legend: str = "best",
 ) -> plt.Figure:
     """Zooms on discontinuities: for each (variable, (a, b), title) a panel of
-    the variable on [a, b], with the cell averages as steps."""
+    the variable on [a, b], with the cell averages as steps. The legend goes
+    to the first panel, at the location ``legend`` of matplotlib, or below
+    the panels if ``legend`` is ``"below"``."""
     with style_context(style):
-        figure, axes = _panels(style, len(windows))
+        figure, axes = _panels(style, len(windows), height=2.5 if legend == "below" else 2.1)
         for ax, (name, (a, b), title) in zip(axes, windows, strict=True):
             if exact is not None:
                 ax.plot(
@@ -171,8 +187,30 @@ def zoom(
             ax.set_title(title)
             decimal_ticks(ax.xaxis, style)
             decimal_ticks(ax.yaxis, style)
-        axes[0].legend(loc="best")
+        if legend == "below":
+            handles, labels = axes[0].get_legend_handles_labels()
+            figure.legend(handles, labels, loc="outside lower center", ncol=len(labels))
+        else:
+            axes[0].legend(loc=legend)
     return figure
+
+
+def _error_lines(ax, series) -> float:
+    """Draws (x, errors, label) series in logarithmic axes, with markers;
+    returns the smallest error."""
+    lowest = np.inf
+    for i, (x, errors, label) in enumerate(series):
+        ax.loglog(
+            x,
+            errors,
+            marker=MARKERS[i % len(MARKERS)],
+            ms=3.5,
+            mfc="none",
+            color=SERIES_COLORS[i % len(SERIES_COLORS)],
+            label=label,
+        )
+        lowest = min(lowest, float(np.min(errors)))
+    return lowest
 
 
 def convergence(
@@ -184,18 +222,7 @@ def convergence(
     lines of the given slopes below the data."""
     with style_context(style):
         figure, (ax,) = _panels(style.with_columns(1), 1, height=2.6)
-        lowest = np.inf
-        for i, (n_cells, errors, label) in enumerate(series):
-            ax.loglog(
-                n_cells,
-                errors,
-                marker=MARKERS[i % len(MARKERS)],
-                ms=3.5,
-                mfc="none",
-                color=SERIES_COLORS[i % len(SERIES_COLORS)],
-                label=label,
-            )
-            lowest = min(lowest, float(np.min(errors)))
+        lowest = _error_lines(ax, series)
         n = np.asarray(series[0][0], dtype=float)
         for j, order in enumerate(slopes):
             anchor = 0.5 * lowest * (n[-1] / n[0]) ** order / (1.6**j)
@@ -213,6 +240,57 @@ def convergence(
         # Below the axes, where it cannot hide the data or the references.
         figure.legend(loc="outside lower center", ncol=3)
     return figure
+
+
+def _compared_panels(style: Style, groups, xlabel: str, ylabel: str):
+    """One subfigure per (title, series) group, side by side for two columns
+    and stacked for one, each with its panel and, below the panel, its own
+    legend, which can hide no data; the panels share their axes. Returns the
+    figure and the axes, with the series drawn."""
+    two = style.columns == 2
+    n = len(groups)
+    figure = plt.figure(
+        figsize=(style.width, 3.0) if two else (style.width, 2.7 * n), layout="constrained"
+    )
+    subfigures = np.ravel(figure.subfigures(1, n) if two else figure.subfigures(n, 1))
+    axes = []
+    for subfigure, (title, series) in zip(subfigures, groups, strict=True):
+        ax = subfigure.subplots()
+        if axes:
+            ax.sharex(axes[0])
+            ax.sharey(axes[0])
+        _error_lines(ax, series)
+        ax.set_title(title)
+        ax.set_xlabel(xlabel)
+        if axes and two:
+            ax.tick_params(labelleft=False)
+        else:
+            ax.set_ylabel(ylabel)
+        subfigure.legend(loc="outside lower center", ncol=2)
+        axes.append(ax)
+    return figure, axes
+
+
+def compared_convergence(
+    groups: Sequence[tuple[str, Sequence[tuple[Sequence[float], Sequence[float], str]]]],
+    style: Style,
+) -> plt.Figure:
+    """Errors of the density against the number of cells for groups of
+    series, one panel per (title, series), on the same axes so that the
+    groups compare."""
+    with style_context(style):
+        figure, axes = _compared_panels(
+            style, groups, style.text("n_cells"), style.text("l1_error_rho")
+        )
+        _fixed_ticks(axes[0].xaxis, np.asarray(groups[0][1][0][0], dtype=float), style)
+        _log_ticks(axes[0].yaxis, _all_errors(groups), style)
+    return figure
+
+
+def _all_errors(groups) -> np.ndarray:
+    return np.concatenate(
+        [np.asarray(e, dtype=float) for _, series in groups for _, e, _ in series]
+    )
 
 
 def xt_diagram(run: Run, style: Style, variable: str = "rho") -> plt.Figure:
@@ -341,4 +419,23 @@ def work_precision(
         ax.set_ylabel(style.text("l1_error_rho"))
         ax.margins(x=0.15, y=0.15)
         ax.legend(loc="upper right")
+    return figure
+
+
+def compared_work_precision(
+    groups: Sequence[tuple[str, Sequence[tuple[Sequence[float], Sequence[float], str]]]],
+    style: Style,
+) -> plt.Figure:
+    """Error of the density against processor time for groups of (seconds,
+    errors, label) series, one panel per (title, series), on the same axes;
+    the points run from the coarsest mesh, at the upper left, to the finest."""
+    with style_context(style):
+        figure, axes = _compared_panels(
+            style, groups, style.text("cpu_time"), style.text("l1_error_rho")
+        )
+        seconds = np.concatenate(
+            [np.asarray(x, dtype=float) for _, series in groups for x, _, _ in series]
+        )
+        _log_ticks(axes[0].xaxis, seconds, style)
+        _log_ticks(axes[0].yaxis, _all_errors(groups), style)
     return figure
