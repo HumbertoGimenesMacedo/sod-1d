@@ -14,13 +14,15 @@
 !>   boundary.
 !>
 !> Every condition is a linear map of the cells inside, as the discrete adjoint
-!> of the scheme will need.
+!> of the scheme will need. The ghost cells also get widths, for the slopes of
+!> the reconstruction: those of the cells at the other end with the periodic
+!> condition, the mirror images of the cells inside with the others.
 module sod1d_boundary
     use sod1d_kinds, only: wp
     implicit none(type, external)
     private
 
-    public :: apply_boundary
+    public :: apply_boundary, ghost_widths
 
     !> Kinds of boundary conditions.
     integer, parameter, public :: boundary_transmissive = 1, boundary_reflective = 2, &
@@ -67,5 +69,31 @@ contains
             end select
         end do
     end subroutine apply_boundary
+
+    !> Widths of the cells with g ghost cells on each side.
+    pure function ghost_widths(widths, n_ghost, left_kind, right_kind) result(all_widths)
+        real(wp), intent(in) :: widths(:)          !! (N) widths of the cells, N >= g
+        integer, intent(in) :: n_ghost             !! ghost cells on each side, g
+        integer, intent(in) :: left_kind           !! condition at the left end
+        integer, intent(in) :: right_kind          !! condition at the right end
+        real(wp) :: all_widths(1 - n_ghost:size(widths) + n_ghost)  !! (1-g : N+g)
+
+        integer :: n, k
+
+        n = size(widths)
+        all_widths(1:n) = widths
+        do k = 1, n_ghost
+            if (left_kind == boundary_periodic) then
+                all_widths(1 - k) = widths(n + 1 - k)
+            else
+                all_widths(1 - k) = widths(k)
+            end if
+            if (right_kind == boundary_periodic) then
+                all_widths(n + k) = widths(k)
+            else
+                all_widths(n + k) = widths(n + 1 - k)
+            end if
+        end do
+    end function ghost_widths
 
 end module sod1d_boundary

@@ -259,8 +259,31 @@ contains
         call expect_message(error, config, "the Godunov flux is not differentiable")
         if (allocated(error)) return
         config = simulation_config_t()
+        config%scheme%reconstruction = "weno"
+        call expect_message(error, config, "scheme.reconstruction = ""weno"": must be one "// &
+                            "of: constant, muscl")
+        if (allocated(error)) return
+        config = simulation_config_t()
+        config%scheme%variables = "entropy"
+        call expect_message(error, config, "scheme.variables = ""entropy"": must be one of: "// &
+                            "primitive, conservative, characteristic")
+        if (allocated(error)) return
+        config = simulation_config_t()
+        config%scheme%limiter = "koren"
+        call expect_message(error, config, "scheme.limiter = ""koren"": must be one of: "// &
+                            "van_albada, minmod, mc, superbee, van_leer")
+        if (allocated(error)) return
+        config = simulation_config_t()
+        config%scheme%mode = "differentiable"
+        config%scheme%smoothing = 1.0e-3_wp
+        config%time%dt = 1.0e-4_wp
+        config%time%cfl = 0.4_wp
         config%scheme%reconstruction = "muscl"
-        call expect_message(error, config, "scheme.reconstruction")
+        config%scheme%limiter = "minmod"
+        call expect_message(error, config, "scheme.limiter = ""minmod"": not differentiable")
+        if (allocated(error)) return
+        config%scheme%limiter = "van_albada"
+        call expect_valid(error, config)
         if (allocated(error)) return
         config = simulation_config_t()
         config%scheme%smoothing = -1.0e-3_wp
@@ -272,7 +295,8 @@ contains
         call expect_message(error, config, "must be positive in the differentiable mode")
     end subroutine test_scheme_checks
 
-    !> Known integrator; positive final time; CFL number within the limit;
+    !> Known integrator; positive final time; CFL number within the limit of
+    !> the reconstruction (1, or 1/2 for MUSCL) when the steps are adaptive;
     !> nonnegative time step, positive in the differentiable mode; at least one
     !> step.
     subroutine test_time_checks(error)
@@ -294,6 +318,23 @@ contains
         config%time%cfl = 1.0_wp
         call expect_valid(error, config)
         if (allocated(error)) return
+        config%time%integrator = "ssp_rk3"
+        call expect_valid(error, config)
+        if (allocated(error)) return
+        ! MUSCL: the limit is 1/2, for every integrator.
+        config%scheme%reconstruction = "muscl"
+        call expect_message(error, config, "time.cfl = 1.0: must lie in (0, 0.5] for this "// &
+                            "integrator and reconstruction")
+        if (allocated(error)) return
+        config%time%cfl = 0.5_wp
+        call expect_valid(error, config)
+        if (allocated(error)) return
+        ! With prescribed steps the CFL number is not used.
+        config%time%cfl = 0.8_wp
+        config%time%dt = 1.0e-3_wp
+        call expect_valid(error, config)
+        if (allocated(error)) return
+        config = simulation_config_t()
         config%time%cfl = 0.0_wp
         call expect_message(error, config, "time.cfl = 0.0: must lie in (0, 1.0]")
         if (allocated(error)) return

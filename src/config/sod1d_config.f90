@@ -24,7 +24,8 @@ module sod1d_config
     public :: simulation_config_t
     public :: group_names
     public :: units_choices, spacing_choices, problem_choices, boundary_choices
-    public :: mode_choices, flux_choices, reconstruction_choices, integrator_choices
+    public :: mode_choices, flux_choices, reconstruction_choices, variables_choices
+    public :: limiter_choices, integrator_choices
     public :: validate_config, reference_scales_of, cfl_limit, same_config
 
     !> Length of the option names and of the paths.
@@ -52,9 +53,15 @@ module sod1d_config
                                                       "godunov", "steger_warming", &
                                                       "van_leer", "ausm_plus"]
     character(len=*), parameter :: reconstruction_choices(*) = [character(len=8) :: &
-                                                                "constant"]
+                                                                "constant", "muscl"]
+    character(len=*), parameter :: variables_choices(*) = [character(len=14) :: &
+                                                           "primitive", "conservative", &
+                                                           "characteristic"]
+    character(len=*), parameter :: limiter_choices(*) = [character(len=10) :: &
+                                                         "van_albada", "minmod", "mc", &
+                                                         "superbee", "van_leer"]
     character(len=*), parameter :: integrator_choices(*) = [character(len=13) :: &
-                                                            "forward_euler"]
+                                                            "forward_euler", "ssp_rk2", "ssp_rk3"]
 
     !> Group `&physics`: gas and units.
     type :: physics_config_t
@@ -93,6 +100,9 @@ module sod1d_config
         character(len=name_len) :: mode = "exploratory"        !! or "differentiable"
         character(len=name_len) :: flux = "rusanov"            !! numerical flux
         character(len=name_len) :: reconstruction = "constant" !! reconstruction
+        character(len=name_len) :: variables = "primitive"     !! variables of MUSCL
+        character(len=name_len) :: limiter = "van_albada"      !! slope limiter of MUSCL
+        logical :: positivity = .true.  !! positivity limiter of MUSCL
         real(wp) :: smoothing = 0.0_wp  !! smoothing parameter of the smooth operations
         real(wp) :: entropy_fix = 0.1_wp  !! Harten's delta over |u~| + a~ (Roe flux)
     end type scheme_config_t
@@ -162,16 +172,23 @@ contains
             scales%pressure = config%physics%pressure_ref
     end function reference_scales_of
 
-    !> Largest CFL number for which the selected time integrator and
-    !> reconstruction are stable (1 for the first-order scheme with forward
-    !> Euler).
+    !> Largest CFL number of the selected reconstruction and time integrator:
+    !> 1 for constant reconstruction and 1/2 for MUSCL, under which a forward
+    !> Euler step keeps the total variation of a scalar law bounded and, with
+    !> the positivity limiter and a positive flux, the density and pressure
+    !> positive. The strong-stability-preserving Runge-Kutta methods are convex
+    !> combinations of forward Euler steps, so their limit is the same; 0 for
+    !> an unknown reconstruction or integrator.
     pure function cfl_limit(config) result(limit)
         type(simulation_config_t), intent(in) :: config  !! configuration
         real(wp) :: limit                                !! largest CFL number
 
-        if (config%scheme%reconstruction == "constant" .and. &
-            config%time%integrator == "forward_euler") then
+        if (.not. any(config%time%integrator == integrator_choices)) then
+            limit = 0.0_wp
+        else if (config%scheme%reconstruction == "constant") then
             limit = 1.0_wp
+        else if (config%scheme%reconstruction == "muscl") then
+            limit = 0.5_wp
         else
             limit = 0.0_wp
         end if
@@ -202,6 +219,9 @@ contains
                a%scheme%mode == b%scheme%mode .and. &
                a%scheme%flux == b%scheme%flux .and. &
                a%scheme%reconstruction == b%scheme%reconstruction .and. &
+               a%scheme%variables == b%scheme%variables .and. &
+               a%scheme%limiter == b%scheme%limiter .and. &
+               (a%scheme%positivity .eqv. b%scheme%positivity) .and. &
                same_real(a%scheme%smoothing, b%scheme%smoothing) .and. &
                same_real(a%scheme%entropy_fix, b%scheme%entropy_fix) .and. &
                a%time%integrator == b%time%integrator .and. &
@@ -329,6 +349,13 @@ contains
             call check_choice(messages, "scheme.flux", scheme%flux, flux_choices)
             call check_choice(messages, "scheme.reconstruction", scheme%reconstruction, &
                               reconstruction_choices)
+            call check_choice(messages, "scheme.variables", scheme%variables, variables_choices)
+            call check_choice(messages, "scheme.limiter", scheme%limiter, limiter_choices)
+            if (scheme%mode == "differentiable" .and. scheme%reconstruction == "muscl" .and. &
+                scheme%limiter /= "van_albada" .and. any(scheme%limiter == limiter_choices)) &
+                call messages%add("scheme.limiter = """//trim(scheme%limiter)//""""// &
+                                  ": not differentiable, so it cannot be used in the "// &
+                                  "differentiable mode; the van Albada limiter is smooth")
             call check_finite(messages, "scheme.smoothing", scheme%smoothing, ok)
             if (ok) then
                 if (scheme%smoothing < 0.0_wp) then
@@ -370,9 +397,12 @@ contains
                     call messages%add(real_item("time.t_final", time%t_final)// &
                                       ": must be positive")
             end if
+            ! The CFL number sets the adaptive steps; with prescribed steps
+            ! (dt > 0) it is not used, and the run checks the CFL number of
+            ! each step against the limit instead.
             limit = cfl_limit(config)
             call check_finite(messages, "time.cfl", time%cfl, ok)
-            if (ok .and. limit > 0.0_wp) then
+            if (ok .and. limit > 0.0_wp .and. .not. time%dt > 0.0_wp) then
                 if (time%cfl <= 0.0_wp .or. time%cfl > limit) &
                     call messages%add(real_item("time.cfl", time%cfl)//": must lie in (0, "// &
                                       format_real(limit)// &

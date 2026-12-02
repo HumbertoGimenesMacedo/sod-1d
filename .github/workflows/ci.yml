@@ -70,7 +70,7 @@ jobs:
 
       - name: Exact solution of the example cases that have one
         run: |
-          for case in cases/sod.nml cases/cc299_ratio_10.nml cases/density_wave.nml cases/toro_*.nml; do
+          for case in cases/sod.nml cases/cc299_ratio_10.nml cases/density_wave.nml cases/toro_*.nml cases/leblanc.nml; do
             fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- exact "$case" output.folder=build/ci/exact > /dev/null || exit 1
           done
           fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- exact cases/sod_closed.nml time.t_final=0.4 output.folder=build/ci/exact > /dev/null
@@ -82,6 +82,15 @@ jobs:
             fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- run "$case" output.folder="build/ci/run/$name" output.log_every=0 || exit 1
             python -m json.tool "build/ci/run/$name/run.json" > /dev/null || exit 1
           done
+
+      - name: Second order and the differentiable mode
+        run: |
+          fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- run cases/sod.nml scheme.reconstruction=muscl scheme.flux=hllc time.integrator=ssp_rk3 time.cfl=0.45 output.folder=build/ci/muscl/sod output.log_every=0
+          fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- run cases/density_wave.nml scheme.reconstruction=muscl time.integrator=ssp_rk2 scheme.mode=differentiable scheme.smoothing=1e-3 time.dt=5e-4 output.folder=build/ci/muscl/density_wave output.log_every=0
+          if fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- run cases/leblanc.nml scheme.positivity=false output.folder=build/ci/muscl/leblanc output.log_every=0; then
+            echo "::error::Leblanc's problem was expected to fail without the positivity limiter"
+            exit 1
+          fi
 
       - name: Restart a run from its checkpoint
         run: |
@@ -137,7 +146,7 @@ jobs:
 
       - name: Exact solution of the example cases that have one
         run: |
-          for case in cases/sod.nml cases/cc299_ratio_10.nml cases/density_wave.nml cases/toro_*.nml; do
+          for case in cases/sod.nml cases/cc299_ratio_10.nml cases/density_wave.nml cases/toro_*.nml cases/leblanc.nml; do
             fpm run --profile ${{ matrix.profile }} --flag "${{ matrix.flags }}" -- exact "$case" output.folder=build/ci/exact > /dev/null || exit 1
           done
 

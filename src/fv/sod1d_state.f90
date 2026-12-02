@@ -25,6 +25,10 @@ contains
         integer :: g                                    !! ghost cells on each side
 
         select case (reconstruction)
+        case ("muscl")
+            ! The slopes of the cells 0 and N + 1, the neighbours of the end
+            ! faces, need the cells -1 and N + 2.
+            g = 2
         case default
             ! Constant reconstruction: the states at a face are the averages of
             ! the two cells that share it.

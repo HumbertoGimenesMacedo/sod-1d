@@ -1,0 +1,42 @@
+! Leblanc's shock tube, as in J.-L. Guermond, M. Nazarov, B. Popov and
+! I. Tomas, SIAM J. Sci. Comput. 40, 2018: a monatomic gas (gamma = 5/3) on
+! [0, 9], with the density ratio 1e3 and the pressure ratio 1e9 across the
+! discontinuity at x = 3. The rarefaction leaves a gas of very low pressure
+! next to the contact, and the right state is nearly vacuum: a test of the
+! positivity of a scheme. The case runs at second order (MUSCL, HLLC flux,
+! SSP-RK3); without the positivity limiter of the reconstruction the run
+! stops at the first step:
+!
+!     sod1d run cases/leblanc.nml scheme.positivity=false
+
+&physics
+    gamma = 1.6666666666666667
+/
+
+&mesh
+    x_min = 0.0
+    x_max = 9.0
+    n_cells = 900
+/
+
+&initial_condition
+    problem = "riemann"
+    x0 = 3.0
+    left = 1.0, 0.0, 0.066666666666666667          ! density, velocity, pressure
+    right = 1.0e-3, 0.0, 6.6666666666666667e-11
+/
+
+&scheme
+    flux = "hllc"
+    reconstruction = "muscl"
+/
+
+&time
+    integrator = "ssp_rk3"
+    cfl = 0.45
+    t_final = 6.0
+/
+
+&output
+    folder = "results/leblanc"
+/
