@@ -93,6 +93,20 @@ jobs:
           fi
           python -c "import json, sys; d = json.load(open('build/ci/muscl/leblanc/run.json')); sys.exit(d['status'] != 'failed' or 'not positive' not in d['messages'][0])"
 
+      - name: Implicit steps
+        run: |
+          fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- run cases/sod.nml time.integrator=theta time.cfl=5 output.folder=build/ci/implicit/sod output.log_every=0
+          python -c "import json, sys; d = json.load(open('build/ci/implicit/sod/run.json')); sys.exit(d['status'] != 'completed' or d['newton']['iterations'] < d['steps'] or max(abs(x) for x in d['conservation']['defect']) > 1e-12)"
+          fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- run cases/sod.nml scheme.reconstruction=muscl scheme.flux=hllc time.integrator=theta time.theta=0.5 time.cfl=1 output.folder=build/ci/implicit/muscl output.log_every=0
+          fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- run cases/density_wave.nml scheme.reconstruction=muscl time.integrator=theta time.theta=0.5 scheme.mode=differentiable scheme.smoothing=1e-3 time.dt=5e-3 output.folder=build/ci/implicit/density_wave output.log_every=0
+          fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- run cases/sod_closed.nml time.integrator=theta time.linearized=true time.cfl=2 output.folder=build/ci/implicit/closed output.log_every=0
+          if fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- run cases/sod.nml time.integrator=theta time.cfl=5 time.max_steps=10 output.checkpoint_every=5 output.folder=build/ci/implicit/restart; then
+            echo "::error::the run was expected to stop at time.max_steps"
+            exit 1
+          fi
+          fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- run cases/sod.nml --restart build/ci/implicit/restart/checkpoint.bin time.integrator=theta time.cfl=5 output.folder=build/ci/implicit/restart
+          python -c "import json, sys; a = json.load(open('build/ci/implicit/sod/run.json')); b = json.load(open('build/ci/implicit/restart/run.json')); sys.exit(b['status'] != 'completed' or a['newton'] != b['newton'] or a['steps'] != b['steps'])"
+
       - name: Restart a run from its checkpoint
         run: |
           if fpm run --profile ${{ matrix.profile }} --flag "$FFLAGS_EXTRA" -- run cases/sod.nml time.max_steps=100 output.checkpoint_every=50 output.folder=build/ci/restart; then
@@ -157,6 +171,11 @@ jobs:
             name=$(basename "$case" .nml)
             fpm run --profile ${{ matrix.profile }} --flag "${{ matrix.flags }}" -- run "$case" output.folder="build/ci/run/$name" output.log_every=0 || exit 1
           done
+
+      - name: Implicit steps
+        run: |
+          fpm run --profile ${{ matrix.profile }} --flag "${{ matrix.flags }}" -- run cases/sod.nml time.integrator=theta time.cfl=5 output.folder=build/ci/implicit/sod output.log_every=0
+          fpm run --profile ${{ matrix.profile }} --flag "${{ matrix.flags }}" -- run cases/sod.nml scheme.reconstruction=muscl scheme.flux=hllc time.integrator=theta time.theta=0.5 time.cfl=1 output.folder=build/ci/implicit/muscl output.log_every=0
 
   formatting:
     name: Formatting (fprettify, ruff)
